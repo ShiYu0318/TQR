@@ -36,7 +36,7 @@ function Preview({ L }: { L: CenterLogo }) {
     } catch {
       return;
     }
-    const n = Math.round(Math.sqrt(M.length)), o = centerLogoOverlay(n, L, 0), s = cv.width / (n + 4);
+    const n = Math.round(Math.sqrt(M.length)), o = centerLogoOverlay(n, L), s = cv.width / (n + 4);
     g.fillStyle = "#fff";
     g.fillRect(0, 0, cv.width, cv.height);
     for (let r = 0; r < n; r++)
@@ -44,7 +44,7 @@ function Preview({ L }: { L: CenterLogo }) {
         const i = r * n + c, inLogo = o && o.region[i], on = inLogo ? o.pixels[i] : M[i];
         if (!on) continue;
         g.fillStyle = inLogo ? "#1f6feb" : "#111";
-        g.fillRect((n - 1 - r + 2) * s, (c + 2) * s, Math.ceil(s), Math.ceil(s));
+        g.fillRect((r + 2) * s, (n - 1 - c + 2) * s, Math.ceil(s), Math.ceil(s));
       }
   }, [L, design]);
   return <canvas ref={canvas} width={120} height={120} aria-label={t("Logo 預覽")} className="size-30 flex-none rounded border border-rule [image-rendering:pixelated]" />;

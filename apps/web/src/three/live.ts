@@ -7,8 +7,8 @@ import * as THREE from "three";
 export const live = {
   quaternion: new THREE.Quaternion(),
   /** unit vector from the target to the camera */
-  dir: new THREE.Vector3(0, 0, -1),
-  azimuth: 0,
+  dir: new THREE.Vector3(0, 0, 1),
+  azimuth: 180,
   elevation: 0,
 };
 
@@ -29,11 +29,20 @@ export function publishLive(camera: THREE.Camera) {
   subscribers.forEach((fn) => fn());
 }
 
-/** unit vector towards a camera at this azimuth / elevation (azimuth 0 = front) */
+/** unit vector towards a camera at this azimuth / elevation (azimuth 0 looks along +z; north of the tile) */
 export function dirOf(azimuth: number, elevation: number, out = new THREE.Vector3()) {
   const a = THREE.MathUtils.degToRad(azimuth), e = THREE.MathUtils.degToRad(elevation);
   return out.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
 }
+
+/**
+ * Where the sculpture's codes are seen the right way round; from the opposite end of each axis they are mirror images.
+ * Standing in front, the side code is on the right, and the top picture has the front at its bottom edge.
+ */
+export const SIL_AZIMUTH = { top: 180, front: 180, side: 90 };
+
+/** the isometric view that shows the three readable sides at once */
+export const ISO_AZIMUTH = 135;
 
 /** The tile's top code is upright with north at the top of the picture, as on a map: looking down from the south side. */
 export const TILE_TOP_AZIMUTH = 180;

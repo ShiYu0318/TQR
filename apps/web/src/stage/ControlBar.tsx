@@ -11,9 +11,9 @@ type View = [label: string, azimuth: number, elevation: number, key: string];
 
 // TQR: one row per axis, the view on the left and its mirror side on the right
 const SIL_PAD: View[][] = [
-  [["上", 0, 90, "top"], ["下", 0, -90, "top"]],
-  [["前", 0, 0, "front"], ["後", 180, 0, "front"]],
-  [["左", 90, 0, "side"], ["右", 270, 0, "side"]],
+  [["上", 180, 90, "top"], ["下", 180, -90, "top"]],
+  [["前", 180, 0, "front"], ["後", 0, 0, "front"]],
+  [["右", 90, 0, "side"], ["左", 270, 0, "side"]],
 ];
 // QQR: a cross, the top view in the middle and the four sides read 40° from above
 const TILE_PAD: (View | null)[] = [
@@ -24,7 +24,7 @@ const TILE_PAD: (View | null)[] = [
 const VIEWS: Record<Model, View[]> = { sil: SIL_PAD.flat(), tile: TILE_PAD.filter(Boolean) as View[] };
 const LINK_ROWS: Record<Model, string[][]> = { sil: [["top"], ["front"], ["side"]], tile: [["T"], ["N", "S"], ["W", "E"]] };
 const VIEW_OF: Record<string, [number, number]> = {
-  top: [0, 90], front: [0, 0], side: [90, 0], T: [TILE_TOP_AZIMUTH, 90], N: [0, 40], S: [180, 40], W: [270, 40], E: [90, 40],
+  top: [180, 90], front: [180, 0], side: [90, 0], T: [TILE_TOP_AZIMUTH, 90], N: [0, 40], S: [180, 40], W: [270, 40], E: [90, 40],
 };
 const DIR_NAME: Record<string, string> = {
   top: "上／下", front: "前／後", side: "左／右", T: "俯視（正上方）", N: "北面", E: "東面", S: "南面", W: "西面",

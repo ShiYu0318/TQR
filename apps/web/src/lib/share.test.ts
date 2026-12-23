@@ -117,7 +117,7 @@ describe("short links (s2)", () => {
   it("carry the camera view when asked, used once and kept in range", () => {
     useStudio.getState().setCamera({ distanceCm: 420 });
     const s = getState(true);
-    expect(s.view).toEqual({ az: 0, el: 0, cm: 420 });
+    expect(s.view).toEqual({ az: 180, el: 0, cm: 420 });
     expect(getState().view).toBeUndefined();
     setState({ ...s, view: { az: -30, el: 120, cm: 5 } });
     expect(takePendingView()).toEqual({ az: 330, el: 90, cm: 10 });

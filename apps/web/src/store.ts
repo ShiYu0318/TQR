@@ -173,7 +173,7 @@ export const useStudio = create<State>()(
       openDesign: null,
       notice: null,
       update: null,
-      viewRequest: { azimuth: 0, elevation: 0, distanceCm: 600, id: 0 },
+      viewRequest: { azimuth: 180, elevation: 0, distanceCm: 600, id: 0 },
       busy: false,
       busySince: 0,
       ask: false,

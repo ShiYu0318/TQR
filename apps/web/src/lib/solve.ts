@@ -54,7 +54,7 @@ export function prepare(design: Design): Prepared {
   const n = 17 + 4 * version;
   if (design.mode === "2qr_logo") spec.logo = imageToSide(sideLogoImage(design.sideLogo, n), n);
   const L = design.centerLogo;
-  if (L.kind !== "none") spec.overlays = spec.qr.map((_, i) => (L.views.includes(i) ? centerLogoOverlay(n, L, i) : null));
+  if (L.kind !== "none") spec.overlays = spec.qr.map((_, i) => (L.views.includes(i) ? centerLogoOverlay(n, L) : null));
   return { spec, links };
 }
 

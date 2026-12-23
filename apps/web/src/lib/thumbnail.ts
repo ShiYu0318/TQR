@@ -27,10 +27,10 @@ export function isoPixels({ V, n }: Pick<Result, "V" | "n">, w: number, h: numbe
   return out;
 }
 
-// the camera at azimuth 45, elevation 35.26 looks along these signs of (x, y, z)
-const DIR = [-1, -1, -1];
-const RIGHT = [-1, 1, 0];
-const UP = [-1, -1, 2];
+// the camera at azimuth 135, elevation 35.26 looks along these signs of (x, y, z)
+const DIR = [-1, 1, -1];
+const RIGHT = [1, 1, 0];
+const UP = [-1, 1, 2];
 
 /** the axis of the first face a ray from p along d meets, or -1 */
 function hit(V: Uint8Array, n: number, d: number[], p: number[]): number {

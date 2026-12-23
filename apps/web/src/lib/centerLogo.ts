@@ -87,20 +87,15 @@ function resampleBits(bits: ArrayLike<number>, from: number, to: number) {
   return out;
 }
 
-// Screen direction of the QR matrix axes in each preset view (top: row→left, col→down; front: row→left, col→up;
-// side: row→right, col→up). A logo cell at screen (row tr, col tc) of an s×s box lands at matrix (r, c) below,
-// and a screen offset (dx right, dy down) becomes a matrix offset, so the logo always reads upright.
-const VIEW_MAP = [
-  { cell: (tr: number, tc: number, s: number) => [s - 1 - tc, tr], shift: (dx: number, dy: number) => [-dx, dy] }, // top
-  { cell: (tr: number, tc: number, s: number) => [s - 1 - tc, s - 1 - tr], shift: (dx: number, dy: number) => [-dx, -dy] }, // front
-  { cell: (tr: number, tc: number, s: number) => [tc, s - 1 - tr], shift: (dx: number, dy: number) => [dx, -dy] }, // side
-];
+// Seen from its reading side, every view shows the matrix rows running right and the columns upwards. A logo cell at
+// screen (row tr, col tc) of an s×s box lands at matrix (tc, s-1-tr), and a screen offset (dx right, dy down) becomes
+// (dx, -dy), so the logo always reads upright and the right way round.
 
 /**
  * The logo's region and target pixels (n*n each) on one QR view, or null for none.
  * `raster` draws text; it is injectable so the placement logic can be tested without a canvas.
  */
-export function centerLogoOverlay(n: number, L: CenterLogo, view: number, raster = rasterText) {
+export function centerLogoOverlay(n: number, L: CenterLogo, raster = rasterText) {
   if (L.kind === "none") return null;
   const size = Math.max(3, Math.min(L.size, n - 14)), m = Math.min(L.margin, Math.floor((size - 1) / 2)), inner = size - 2 * m;
   let content: Uint8Array;
@@ -127,11 +122,10 @@ export function centerLogoOverlay(n: number, L: CenterLogo, view: number, raster
             }
   } else for (let i = 0; i < size * size; i++) local[i] = dark[i]; // transparent: only the dark strokes
   const region = new Uint8Array(n * n), pixels = new Uint8Array(n * n);
-  const map = VIEW_MAP[view || 0], [sr, sc] = map.shift(L.dx, L.dy);
-  const r0 = Math.floor((n - size) / 2) + sr, c0 = Math.floor((n - size) / 2) + sc;
+    const r0 = Math.floor((n - size) / 2) + L.dx, c0 = Math.floor((n - size) / 2) - L.dy;
   for (let r = 0; r < size; r++)
     for (let c = 0; c < size; c++) {
-      const [mr, mc] = map.cell(r, c, size), R = r0 + mr, C = c0 + mc;
+      const R = r0 + c, C = c0 + size - 1 - r;
       if (R < 0 || R >= n || C < 0 || C >= n || !local[r * size + c]) continue;
       region[R * n + C] = 1;
       pixels[R * n + C] = dark[r * size + c];
