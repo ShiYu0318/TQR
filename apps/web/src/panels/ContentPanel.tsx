@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Level, Mode } from "@tqr/tri-core";
 import { useStudio } from "@/store";
 import { CONTENT_TYPES, encodeContent, payloadPreview, type FieldDef } from "@/lib/content";
 import { sideLogoImage, type LogoKind } from "@/lib/sideLogo";
-import { Field, Labelled, Panel, inputClass } from "@/components/Panel";
+import { Field, Labelled, Note, Panel, inputClass } from "@/components/Panel";
 import { Info } from "@/components/Info";
+import { contentBudget, timeText } from "@/lib/budget";
+import { say } from "@/i18n/message";
 import { t, useT } from "@/i18n";
 
 const VIEW_NAMES = ["上方", "前方", "側面"];
@@ -58,6 +60,33 @@ function SideLogoPreview() {
     for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) if (img[r * n + q]) g.fillRect(q * s, r * s, Math.ceil(s), Math.ceil(s));
   }, [logo]);
   return <canvas ref={canvas} width={116} height={116} aria-label={t("Logo 預覽")} className="size-29 flex-none border border-rule [image-rendering:pixelated]" />;
+}
+
+/** what the contents cost, before generating */
+function BudgetLine() {
+  const design = useStudio((s) => s.design), moduleMm = useStudio((s) => s.moduleMm.sil);
+  useT();
+  const b = useMemo(() => contentBudget(design, moduleMm), [design, moduleMm]);
+  if (!b) return null;
+  const longest = { view: t(VIEW_NAMES[b.longest.view]), b: b.longest.bytes };
+  return (
+    <div id="budget" className="flex flex-col gap-1">
+      {b.needed !== null && (
+        <Labelled topic="內容用量" info={<p>{t("由最長的內容決定：內容越長，QR 版本越高，模型越大、算得越久，也要站得越遠才掃得到。時間是一般筆電的粗估。")}</p>}>
+          <span className="text-xs leading-snug text-muted tabular-nums">
+            {t("版本 {v}，邊長 {cm} cm，計算{time}，{m} m 外掃描", {
+              v: b.version, cm: b.sizeCm.toFixed(1), time: say(timeText(b.seconds)), m: b.distanceCm / 100 + (b.distanceCm >= 1000 ? "+" : ""),
+            })}
+          </span>
+        </Labelled>
+      )}
+      {b.needed === null ? (
+        <Note tone="bad">{t("{view}的內容有 {b} 位元組，放不進任何 QR 碼。", longest)}</Note>
+      ) : (
+        b.target !== null && <Note tone="warn">{t("{view}的內容最長（{b} 位元組）。縮短到 {k} 位元組以內，例如改用短網址，模型會更小、算得更快。", { ...longest, k: b.target })}</Note>
+      )}
+    </div>
+  );
 }
 
 export function ContentPanel() {
@@ -130,6 +159,7 @@ export function ContentPanel() {
           <ContentField key={c.type + fd.key} def={fd} value={c.fields[fd.key]} onChange={(v) => setContent(current, { type: c.type, fields: { ...c.fields, [fd.key]: v } })} />
         ))}
       </div>
+      <BudgetLine />
       <Field
         label="容錯率"
         htmlFor="ecLevel"
