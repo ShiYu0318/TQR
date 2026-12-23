@@ -66,7 +66,7 @@ export function Stage() {
   const footprint = tileFootprint(tileModel, tileMm);
   const tile = model === "tile";
   // framed around the sculpture's centre, with room for a stand or a casing
-  const side = shown.n * moduleMm, reach = stand ? Math.max(...stand.lo.map((x) => -x * stand.scale), stand.hi[0] * stand.scale - side) : 0;
+  const side = shown.n * moduleMm, reach = stand ? Math.max(...stand.lo.map((x) => -x * stand.scale), stand.hi[0] * stand.scale - side, stand.hi[1] * stand.scale - side) : 0;
   const size = tile ? footprint[0] : Math.max((side + 2 * casing) * 1.25, stand ? (side + 2 * reach) * 1.2 : 0);
   return (
     <Canvas

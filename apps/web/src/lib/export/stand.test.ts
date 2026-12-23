@@ -24,6 +24,9 @@ function overlap(a: Part, b: Part) {
   return v;
 }
 
+/** units of a plan per module */
+const unitsPerModule = (plan: { scale: number }, mm: number) => Math.round(mm / plan.scale);
+
 describe("stand", () => {
   beforeAll(loadDecoder);
   it.each([
@@ -73,10 +76,51 @@ describe("stand", () => {
     for (const [mm, panelMm] of [[1, 1], [3, 5], [8, 15]]) {
       const { panel, scale, boxes } = planStand(r, 5, mm, { slot: true, panelMm, views: [true, true, true] })!;
       expect((panel![4] - panel![1]) * scale).toBeCloseTo(panelMm, 0);
-      expect(panel![4] * scale).toBeLessThanOrEqual(-QUIET * mm);
+      expect(panel![1] * scale).toBeGreaterThanOrEqual((r.n + QUIET) * mm); // opposite the front viewer at -y
       for (let i = 0; i < boxes.length; i += 6) expect([0, 1, 2].every((k) => boxes[i + k] < panel![3 + k] && boxes[i + 3 + k] > panel![k])).toBe(false);
     }
   });
+
+  it("every mark is on the side its code is not mirrored from, and upright there", async () => {
+    // struts only: every module is exact, so the picture can be held against the QR matrix itself
+    const r = sculpture(3, "strut"), n = r.n, mm = 3, px = 5, plan = planStand(r, 5, mm, { slot: true, panelMm: 5, views: [true, true, true] })!;
+    const whole = fuse([...body(r, 0.2, mm), standPart(plan)]), mesh = await buildMesh(whole.boxes, whole.scale);
+    const turn = (S: number[]) => S.map((_, i) => S[(n - 1 - (i % n)) * n + Math.floor(i / n)]);
+    for (let view = 0; view < 3; view++) {
+      const p = silhouetteOf(mesh, view, n * mm, mm, px), M = Array.from(qrMatrix(links[view], 3, "H"));
+      // a module is dark when most of it is: struts are a fifth of one wide
+      const seen = Array.from({ length: n * n }, (_, i) => {
+        let dark = 0;
+        for (let a = 0; a < px; a++) for (let b = 0; b < px; b++) dark += p.dark[(p.at[1] + Math.floor(i / n) * px + a) * p.w + p.at[0] + (i % n) * px + b];
+        return +(dark > 0.7 * px * px);
+      });
+      const turned = [seen];
+      while (turned.length < 4) turned.push(turn(turned[turned.length - 1]));
+      const mirrored = turned.map((S) => S.map((_, i) => S[i - (i % n) + n - 1 - (i % n)]));
+      const wrong = (S: number[]) => S.reduce((s, v, i) => s + +(v !== M[i]), 0);
+      expect(Math.min(...turned.map(wrong)), `view ${view}`).toBe(0);
+      expect(Math.min(...mirrored.map(wrong)), `view ${view} mirrored`).toBeGreaterThan(n);
+    }
+    // the marks as the viewer reads them: rows from far to near, columns from left to right
+    const marks = plan.boxes.slice(6 * plan.marksFrom), hit = (x: number, y: number) => {
+      for (let i = 0; i < marks.length; i += 6) if (x > marks[i] && x < marks[i + 3] && y > marks[i + 1] && y < marks[i + 4]) return "#";
+      return ".";
+    };
+    const extent = (keep: (x: number, y: number) => boolean) => {
+      const b = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < marks.length; i += 6)
+        if (keep(marks[i], marks[i + 1])) [marks[i], marks[i + 1]].forEach((v, k) => (b[k] = Math.min(b[k], v))), [marks[i + 3], marks[i + 4]].forEach((v, k) => (b[k + 2] = Math.max(b[k + 2], v)));
+      return b;
+    };
+    const letter = (b: number[], fromFront: boolean) => {
+      const q = (fromFront ? b[3] - b[1] : b[2] - b[0]) / 7; // letters are seven dots tall
+      return Array.from({ length: 7 }, (_, row) => Array.from({ length: 5 }, (_, col) => (fromFront ? hit(b[0] + (col + 0.5) * q, b[3] - (row + 0.5) * q) : hit(b[0] + (row + 0.5) * q, b[1] + (col + 0.5) * q))).join(""));
+    };
+    const N = plan.panel![3] - QUIET * unitsPerModule(plan, mm), near = (_: number, y: number) => y < 0;
+    expect(letter(extent((x, y) => near(x, y) && x < N / 4), true)).toEqual(["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."]);
+    expect(letter(extent((x, y) => near(x, y) && x > N / 4), true)).toEqual(["#####", "#....", "#....", "####.", "#....", "#....", "#...."]);
+    expect(letter(extent((x) => x > N), false)).toEqual(["#####", "#....", "#....", "#####", "....#", "....#", "#####"]);
+  }, 60_000);
 
   it("stands clear of the middle of the finder squares wherever it can", () => {
     for (const method of ["strut", "bridge+strut"] as const) {

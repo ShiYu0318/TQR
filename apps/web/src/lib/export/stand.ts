@@ -118,14 +118,14 @@ export function planStand(r: Pick<Result, "n" | "V" | "E">, k: number, moduleMm:
   add(lo, N + Q, zb, hi, hi, zt);
   add(lo, -Q, zb, -Q, N + Q, zt);
   add(N + Q, -Q, zb, hi, N + Q, zt);
-  let panel: number[] | null = null, back = lo;
+  let panel: number[] | null = null, back = hi;
   if (o.slot) {
     // floor, groove and outer rail; the groove is open at both ends, so the panel may be wider than the stand
-    const groove = lo - u(o.panelMm + 0.4), floor = zb + u(2);
-    back = groove - u(3);
-    add(lo, back, zb, hi, lo, floor);
-    add(lo, back, zb, hi, groove, zt);
-    panel = [-Q, lo - u(0.2) - Math.round(o.panelMm / scale), floor, N + Q, lo - u(0.2), N + Q];
+    const groove = hi + u(o.panelMm + 0.4), floor = zb + u(2);
+    back = groove + u(3);
+    add(lo, hi, zb, hi, back, floor);
+    add(lo, groove, zb, hi, back, zt);
+    panel = [-Q, hi + u(0.2), floor, N + Q, hi + u(0.2) + Math.round(o.panelMm / scale), N + Q];
   }
   // posts and the bars to them are half a module wide, centred, and no thinner than 0.8 mm where a module allows it
   const wide = Math.min(K, Math.max(Math.round(K * POST), u(0.8))), in0 = (K - wide) >> 1, in1 = in0 + wide;
@@ -136,7 +136,8 @@ export function planStand(r: Pick<Result, "n" | "V" | "E">, k: number, moduleMm:
     else add(x0, dy < 0 ? -Q : y0, zb, x1, dy < 0 ? y1 : N + Q, zt);
   }
 
-  // marks on top of the frame, upright for whoever stands on that side: the front viewer at +y, the side viewer at +x
+  // marks on top of the frame, upright for whoever stands on that side: the front viewer at -y, the side viewer at +x,
+  // which is where the codes are not mirrored; the groove is opposite the front viewer
   const px = Math.floor((bar - 1) / 7);
   const mark = (rows: string[], cx: number, cy: number, right: [number, number], up: [number, number]) => {
     rows.forEach((row, i) => {
@@ -147,17 +148,17 @@ export function planStand(r: Pick<Result, "n" | "V" | "E">, k: number, moduleMm:
     });
   };
   const marksFrom = boxes.length / 6;
-  const mid = Math.round(N / 2), rail = N + Q + Math.round(bar / 2), gap = 4 * px;
+  const mid = Math.round(N / 2), near = lo + Math.round(bar / 2), far = N + Q + Math.round(bar / 2), gap = 4 * px;
   const pair = (letter: string, sign: string, along: number, right: [number, number], up: [number, number]) => {
-    const at = (d: number): [number, number] => (right[0] ? [along + d * right[0], rail] : [rail, along + d * right[1]]);
+    const at = (d: number): [number, number] => (right[0] ? [along + d * right[0], near] : [far, along + d * right[1]]);
     mark(GLYPHS[letter], ...at(-gap), right, up);
     mark(GLYPHS[sign], ...at(gap), right, up);
   };
-  const front: [[number, number], [number, number]] = [[-1, 0], [0, -1]], side: [[number, number], [number, number]] = [[0, 1], [-1, 0]];
+  const front: [[number, number], [number, number]] = [[1, 0], [0, 1]], side: [[number, number], [number, number]] = [[0, 1], [-1, 0]];
   if (o.views[1]) pair("F", "ahead", mid, ...front);
-  if (o.views[0]) pair("T", "down", hi - 7 * px, ...front); // the left end for the front viewer, who also reads the top view
+  if (o.views[0]) pair("T", "down", lo + 7 * px, ...front); // the left end for the front viewer, who also reads the top view
   if (o.views[2]) pair("S", "ahead", mid, ...side);
-  return { boxes, scale, marksFrom, posts: posts.map((p) => [p.x, p.y]), panel, lo: [lo, back, zb], hi: [hi, hi, Math.max(...posts.map((p) => p.z * K))] };
+  return { boxes, scale, marksFrom, posts: posts.map((p) => [p.x, p.y]), panel, lo: [lo, lo, zb], hi: [hi, back, Math.max(...posts.map((p) => p.z * K))] };
 }
 
 export const STAND_COLOUR = "#8a939c";

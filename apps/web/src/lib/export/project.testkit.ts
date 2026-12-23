@@ -19,14 +19,14 @@ export interface Picture {
 }
 
 /**
- * The backlit silhouette in view 0 top, 1 front or 2 side, upright as on screen, `px` pixels per module, with a light
+ * The backlit silhouette in view 0 top (from +z), 1 front (from -y) or 2 side (from +x), as the viewer there sees it, `px` pixels per module, with a light
  * margin. Every triangle is filled, so the picture comes from the mesh and not from the boxes it was made of.
  */
 export function silhouetteOf({ verts, tris }: Pick<Mesh, "verts" | "tris">, view: number, side: number, module: number, px: number): Picture {
   // screen x and y (down) of a point, from the sculpture's corner
   const screen = (i: number) => {
     const [x, y, z] = [verts[3 * i], verts[3 * i + 1], verts[3 * i + 2]];
-    return (view === 0 ? [side - x, y] : view === 1 ? [side - x, side - z] : [y, side - z]).map((v) => (v / module) * px);
+    return (view === 0 ? [x, side - y] : view === 1 ? [x, side - z] : [y, side - z]).map((v) => (v / module) * px);
   };
   const P = Array.from({ length: verts.length / 3 }, (_, i) => screen(i)), pad = 4 * px;
   const lo = [0, 1].map((k) => Math.floor(P.reduce((m, p) => Math.min(m, p[k]), 0)) - pad), hi = [0, 1].map((k) => Math.ceil(P.reduce((m, p) => Math.max(m, p[k]), 0)) + pad);
