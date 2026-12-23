@@ -6,6 +6,7 @@ import { t, useT } from "@/i18n";
 import { TILE } from "@/lib/tile";
 import { bodies } from "@/lib/onePiece";
 import { useStale } from "@/lib/useStale";
+import { FaultNote, Remedies, useFaults } from "./Remedies";
 import { Term } from "./Info";
 import { Labelled } from "./Panel";
 
@@ -52,6 +53,7 @@ export function BottomStats() {
   const spec = useStudio((s) => s.generatedWith);
   const moduleMm = useStudio((s) => s.moduleMm.sil);
   const stale = useStale();
+  const { faults, version } = useFaults(r, spec);
   const parts = useMemo(() => (r ? bodies(r) : 0), [r]);
   useT();
   if (model === "tile") return <TileFacts />;
@@ -63,7 +65,7 @@ export function BottomStats() {
   const qr = r.evals.filter((_, i) => r.kinds[i] === "qr") as Certificate[];
   const cells: [string, string][] = [
     ["v" + r.version, t("QR 版本（{n}×{n} 格，{cm} cm）", { n: r.n, cm: ((r.n * moduleMm) / 10).toFixed(1) })],
-    [r.cubes.toLocaleString(), t("格體數") + (r.info?.bridges ? t("（橋接 {b}）", { b: r.info.bridges }) : "")],
+    [r.cubes.toLocaleString(), t("格體數") + (r.info?.bridges ? t("（橋接 {count}）", { count: r.info.bridges }) : "")],
     [(r.struts || 0).toLocaleString(), t("細支架段數")],
     [r.pieces.toLocaleString(), t("只算格體時的碎塊數（最大塊佔 {p}）", { p: pct(r.mainShare) })],
   ];
@@ -94,18 +96,20 @@ export function BottomStats() {
           <div className="font-mono text-[11.5px] tracking-widest text-muted uppercase">{t("檢查結果")}</div>
         </Labelled>
         <div className="flex flex-col gap-1 text-[13px]">
+          <Remedies faults={faults} version={version} made={spec} struts={r.struts} />
           <Row name={t("一體成形")}>
             {parts === 1 ? <Pill tone="ok">{t("可以印成一件")}</Pill> : spec.method === "free" ? <Pill tone="warn">{t("不相連，需要透明材料包覆")}</Pill> : <Pill tone="warn">{t("{k} 塊分開", { k: parts })}</Pill>}
           </Row>
           {r.evals.map((e, i) => {
             if (r.kinds[i] === "qr") {
-              const c = e as Certificate;
+              const c = e as Certificate, fault = faults.find((f) => f.view === i);
               return (
                 <Row key={i} name={`${names[i]} QR`}>
-                  {c.ok ? <Pill tone="ok">{t("理想投影可解碼")}</Pill> : c.funcErrors ? <Pill tone="warn">{t("定位等功能圖案有 {k} 格不對，未認證", { k: c.funcErrors })}</Pill> : <Pill tone="bad">{t("超出糾錯能力")}</Pill>}
+                  {c.ok ? <Pill tone="ok">{t("理想投影可解碼")}</Pill> : c.funcErrors ? <Pill tone="warn">{t("沒通過：圖案有 {count} 格不對", { count: c.funcErrors })}</Pill> : <Pill tone="bad">{t("超出糾錯能力")}</Pill>}
                   <span className="text-xs text-muted">{t("糾錯使用 {u}", { u: c.blockErrors.map((b, j) => `${b}/${c.cap[j]}`).join(t("、")) })}</span>
                   {c.logoBlocks?.some((x) => x) && <span className="text-xs text-muted">{t("Logo 用掉 {u}", { u: c.logoBlocks.join(t("、")) })}</span>}
                   <Bars e={c} />
+                  {fault && <FaultNote fault={fault} cert={c} />}
                 </Row>
               );
             }
@@ -114,7 +118,7 @@ export function BottomStats() {
             return (
               <Row key={i} name={t("側面 Logo")}>
                 <Pill tone={c.missing ? "warn" : "ok"}>{c.missing ? t("缺 {k} 格", { k: c.missing }) : t("形狀完整")}</Pill>
-                <span className="text-xs text-muted">{t("多出 {k} 格深色", { k: c.flips })}</span>
+                <span className="text-xs text-muted">{t("多出 {count} 格深色", { count: c.flips })}</span>
               </Row>
             );
           })}
