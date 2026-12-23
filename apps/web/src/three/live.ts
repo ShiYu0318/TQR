@@ -35,6 +35,9 @@ export function dirOf(azimuth: number, elevation: number, out = new THREE.Vector
   return out.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
 }
 
+/** The tile's top code is upright with north at the top of the picture, as on a map: looking down from the south side. */
+export const TILE_TOP_AZIMUTH = 180;
+
 /** a view button, its link and the gizmo end light while the camera is within 8° of that direction */
 export const VIEW_TOL = Math.cos(THREE.MathUtils.degToRad(8));
 

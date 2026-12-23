@@ -1,11 +1,12 @@
 import { useStudio } from "@/store";
 import { TILE } from "@/lib/tile";
 import { Labelled, Panel } from "@/components/Panel";
+import { TILE_TOP_AZIMUTH } from "@/three/live";
 import { useT } from "@/i18n";
 
 // the tile's five codes and the view each is read from (the sides 40° from above)
 const ROWS: [key: keyof typeof TILE.links, name: string, azimuth: number, elevation: number][] = [
-  ["T", "俯視", 0, 90], ["N", "北面", 0, 40], ["E", "東面", 90, 40], ["S", "南面", 180, 40], ["W", "西面", 270, 40],
+  ["T", "俯視", TILE_TOP_AZIMUTH, 90], ["N", "北面", 0, 40], ["E", "東面", 90, 40], ["S", "南面", 180, 40], ["W", "西面", 270, 40],
 ];
 
 /** QQR content: the demo tile's fixed links; a click turns the camera to that side. */
