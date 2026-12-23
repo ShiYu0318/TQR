@@ -14,7 +14,7 @@ prepareZXingModule({
 });
 
 /** scale, blur radius (px); the first is the one that reads most frames and is all a quick scan tries */
-const TRIES: [number, number][] = [[0.5, 2], [0.75, 2], [0.35, 2], [1, 0]];
+const TRIES: [number, number][] = [[0.5, 2], [0.75, 2], [1, 3], [0.35, 2], [1, 0]];
 
 /** luminance, area-averaged down to scale */
 function grey(img: ImageData, scale: number) {

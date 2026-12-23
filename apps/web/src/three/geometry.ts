@@ -1,4 +1,5 @@
 import type { Result } from "@tqr/tri-core";
+import { TILE } from "@/lib/tile";
 
 // Voxel (x, y, z) sits at (x − n/2, z − n/2, −(y − n/2)) · module in three.js:
 // three's y is the sculpture's height and the front camera looks along +z.
@@ -32,7 +33,24 @@ export function strutBox(a: number, b: number, n: number, s: number, w: number) 
   };
 }
 
-/** Default camera distance for this sculpture, in cm, clamped to 4-10 m. */
+/** How far away the silhouettes read, in cm: near and far faces must line up to within a fraction of a module. */
+export function readDistanceCm(n: number, s: number): number {
+  return Math.ceil((1.4 * n * n * s) / 0.6 / 10 / 50) * 50;
+}
+
+/** Default camera distance for this sculpture, in cm, at least 4 m. */
 export function farDistanceCm(n: number, s: number): number {
-  return Math.min(1000, Math.max(400, Math.ceil((1.4 * n * n * s) / 0.6 / 10 / 50) * 50));
+  return Math.max(400, readDistanceCm(n, s));
+}
+
+/** The far end of the distance slider: 10 m, or more when the sculpture needs it. */
+export function maxDistanceCm(n: number, s: number): number {
+  const far = farDistanceCm(n, s);
+  return far <= 1000 ? 1000 : Math.ceil((far * 1.25) / 100) * 100;
+}
+
+/** a point of the tile (voxels: x grows to the east, y to the north, z up) in scene units */
+export function tilePoint(x: number, y: number, z: number): [number, number, number] {
+  const { dims, vox } = TILE;
+  return [(x - dims[0] / 2) * vox, z * vox, -(y - dims[1] / 2) * vox];
 }

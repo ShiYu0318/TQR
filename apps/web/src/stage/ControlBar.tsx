@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { useStudio, type Model } from "@/store";
 import { TILE } from "@/lib/tile";
-import { VIEW_TOL, dirOf, live, subscribeLive } from "@/three/live";
+import { TILE_TOP_AZIMUTH, VIEW_TOL, dirOf, live, subscribeLive } from "@/three/live";
 import { overlay } from "./RightColumn";
 import { useT } from "@/i18n";
 
@@ -18,13 +18,13 @@ const SIL_PAD: View[][] = [
 // QQR: a cross, the top view in the middle and the four sides read 40° from above
 const TILE_PAD: (View | null)[] = [
   null, ["北", 0, 40, "N"], null,
-  ["西", 270, 40, "W"], ["上", 0, 90, "T"], ["東", 90, 40, "E"],
+  ["西", 270, 40, "W"], ["上", TILE_TOP_AZIMUTH, 90, "T"], ["東", 90, 40, "E"],
   null, ["南", 180, 40, "S"], null,
 ];
 const VIEWS: Record<Model, View[]> = { sil: SIL_PAD.flat(), tile: TILE_PAD.filter(Boolean) as View[] };
 const LINK_ROWS: Record<Model, string[][]> = { sil: [["top"], ["front"], ["side"]], tile: [["T"], ["N", "S"], ["W", "E"]] };
 const VIEW_OF: Record<string, [number, number]> = {
-  top: [0, 90], front: [0, 0], side: [90, 0], T: [0, 90], N: [0, 40], S: [180, 40], W: [270, 40], E: [90, 40],
+  top: [0, 90], front: [0, 0], side: [90, 0], T: [TILE_TOP_AZIMUTH, 90], N: [0, 40], S: [180, 40], W: [270, 40], E: [90, 40],
 };
 const DIR_NAME: Record<string, string> = {
   top: "上／下", front: "前／後", side: "左／右", T: "俯視（正上方）", N: "北面", E: "東面", S: "南面", W: "西面",
@@ -58,7 +58,9 @@ function useLitViews(views: View[]) {
   return new Set(lit ? lit.split(",").map(Number) : []);
 }
 
-const padButton = "border-0 bg-transparent px-2 py-0.5 text-xs leading-4.25 text-muted transition-[background,color,box-shadow] duration-150 hover:text-ink aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-ink aria-pressed:shadow-[0_0_10px_rgba(56,139,253,.55)]";
+// comfortable to tap where the pointer is a finger, or the controls have the room under the canvas
+export const tap = "max-[900px]:min-h-10 pointer-coarse:min-h-10";
+const padButton = `${tap} border-0 bg-transparent px-2 py-0.5 text-xs leading-4.25 text-muted transition-[background,color,box-shadow] duration-150 hover:text-ink aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-ink aria-pressed:shadow-[0_0_10px_rgba(56,139,253,.55)]`;
 const head = "font-mono text-[9.5px] leading-none tracking-wider text-muted text-center uppercase";
 
 export function ControlBar() {
@@ -68,7 +70,7 @@ export function ControlBar() {
   const setCamera = useStudio((s) => s.setCamera);
   const requestView = useStudio((s) => s.requestView);
   const links = useStudio((s) => s.links);
-  const mode = useStudio((s) => s.design.mode);
+  const mode = useStudio((s) => s.generatedWith?.mode);
   const result = useStudio((s) => s.result);
   const found = useStudio((s) => s.found[model]);
   const markFound = useStudio((s) => s.markFound);
@@ -111,10 +113,10 @@ export function ControlBar() {
       ref={bar}
       role="group"
       aria-label={t("快速視角與相機距離")}
-      className={`${overlay} absolute right-2 bottom-2 left-2 z-2 flex items-stretch gap-2.5 px-2.5 py-1.5 transition-[opacity,visibility] duration-200 max-[900px]:static ${clean ? "pointer-events-none invisible opacity-0" : ""}`}
+      className={`${overlay} absolute right-2 bottom-2 left-2 z-2 flex items-stretch gap-2.5 px-2.5 py-1.5 transition-[opacity,visibility] duration-200 max-[900px]:static max-[900px]:rounded-none max-[900px]:border-x-0 max-[900px]:border-b-0 ${clean ? "pointer-events-none invisible opacity-0 max-[900px]:hidden" : ""}`}
     >
-      <div className="flex min-w-0 flex-1 items-end gap-2">
-        <div className="grid gap-0.75" role="group" aria-label={t("自動旋轉")}>
+      <div className="flex min-w-0 flex-1 items-end gap-2 max-[900px]:flex-wrap max-[900px]:items-start max-[900px]:gap-y-2.5">
+        <div className="grid gap-0.75 max-[900px]:flex-1" role="group" aria-label={t("自動旋轉")}>
           <div className={head}>{t("自動旋轉")}</div>
           {SPINS.map((s) => (
             <button
@@ -123,14 +125,14 @@ export function ControlBar() {
               title={t(s.title)}
               aria-pressed={spin === s.mode}
               onClick={() => setCamera({ spin: spin === s.mode ? null : s.mode })}
-              className="flex items-center gap-1.5 rounded-md border border-rule bg-sunk px-2 py-0.5 text-xs leading-4.25 whitespace-nowrap text-muted hover:text-ink aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-ink"
+              className={`${tap} flex items-center gap-1.5 rounded-md border border-rule bg-sunk px-2 py-0.5 text-xs leading-4.25 whitespace-nowrap text-muted hover:text-ink aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-ink`}
             >
               {s.icon}
               <span>{t(s.label)}</span>
             </button>
           ))}
         </div>
-        <div className="grid gap-0.75" id="presets">
+        <div className="grid gap-0.75 max-[900px]:flex-1" id="presets">
           {model === "sil" ? (
             <>
               <div className={`${head} grid grid-cols-2`}>
@@ -146,7 +148,7 @@ export function ControlBar() {
           ) : (
             <>
               <div className={head}>{t("方向")}</div>
-              <div role="group" className="grid grid-cols-[repeat(3,2.4em)] gap-0.75">
+              <div role="group" className="grid grid-cols-[repeat(3,2.4em)] gap-0.75 max-[900px]:grid-cols-3 pointer-coarse:grid-cols-[repeat(3,minmax(40px,1fr))]">
                 {TILE_PAD.map((v, i) => {
                   if (!v) return <span key={i} />;
                   const idx = views.indexOf(v);
@@ -166,13 +168,13 @@ export function ControlBar() {
             </>
           )}
         </div>
-        <div className="grid min-w-0 flex-1 gap-0.75" role="group" aria-label={t("連結")}>
+        <div className="grid min-w-0 flex-1 gap-0.75 max-[900px]:basis-full" role="group" aria-label={t("連結")}>
           <div className={head}>{t("連結")}</div>
           {LINK_ROWS[model].map((keys, r) => (
             <div key={r} className="flex min-w-0 gap-0.75">
               {keys.map((k) => {
                 const url = linkOf(k);
-                const other = model === "sil" && result && mode !== "3qr" ? (mode === "2qr_wall" ? t("牆") : "Logo") : "-";
+                const other = model === "sil" && result && mode && mode !== "3qr" ? (mode === "2qr_wall" ? t("牆") : "Logo") : "-";
                 const text = !url ? other : keys.length > 1 ? url.replace(/^https?:\/\/[^/]+\/?/, "") || url.replace(/^https?:\/\//, "") : url.replace(/^https?:\/\//, "");
                 const now = litKeys.has(k) && !!url, seen = found.includes(k);
                 return (
@@ -180,9 +182,10 @@ export function ControlBar() {
                     key={k}
                     type="button"
                     disabled={!url}
+                    aria-pressed={now}
                     title={url ? t("{d}：{u}", { d: t(DIR_NAME[k]), u: url }) : undefined}
                     onClick={() => url && go([k, ...VIEW_OF[k], k] as View)}
-                    className={`flex min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2 py-0.5 text-left text-[11.5px] leading-4.25 transition-[background,color,box-shadow] duration-150 disabled:cursor-default disabled:opacity-65 ${
+                    className={`${tap} flex min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2 py-0.5 text-left text-[11.5px] leading-4.25 transition-[background,color,box-shadow] duration-150 disabled:cursor-default disabled:opacity-65 ${
                       now
                         ? "border-accent bg-accent text-accent-ink shadow-[0_0_10px_rgba(56,139,253,.55)]"
                         : seen

@@ -21,7 +21,8 @@ function tryPrepare(design: Design): Prepared | Message {
 
 /**
  * Run the solver (in a worker) on the current design, show the result and frame it: from the front at scanning distance,
- * or with `iso` from the isometric view that shows all three sides at once. A run still going is replaced. With `ask`,
+ * or with `iso` from the isometric view that shows all three sides at once (a black silhouette shows nothing there, so
+ * that look keeps the front, which reads). A run still going is replaced. With `ask`,
  * a design that would take long is not started; the page asks first.
  */
 export async function generate({ iso = false, ask = false } = {}) {
@@ -66,13 +67,13 @@ export function reopen() {
 
 /** Show a generated sculpture for `design` (the one on screen unless given) and frame it at scanning distance. */
 export function showResult(result: Result, links: string[], design = useStudio.getState().design, iso = false) {
-  const { model, moduleMm, requestView, resetFound, setResult } = useStudio.getState();
+  const { look, model, moduleMm, requestView, resetFound, setResult } = useStudio.getState();
   setResult(result, links, design);
   resetFound("sil");
   if (model !== "sil") return;
   const v = takePendingView(); // a shared link can carry its own view
   const far = farDistanceCm(result.n, moduleMm.sil);
   if (v) requestView(v.az, v.el, v.cm);
-  else if (iso) requestView(45, ISO_ELEVATION, far);
+  else if (iso && look.look !== "sil") requestView(45, ISO_ELEVATION, far);
   else requestView(0, 0, far);
 }

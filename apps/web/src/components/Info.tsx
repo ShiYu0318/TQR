@@ -12,7 +12,7 @@ export function Info({ children, topic, wide }: { children: ReactNode; topic?: s
       <Popover.Trigger
         type="button"
         aria-label={topic ? t("說明：{x}", { x: t(topic) }) : t("說明")}
-        className="inline-flex size-4.5 flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent data-[state=open]:text-accent"
+        className="relative inline-flex size-4.5 flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent data-[state=open]:text-accent pointer-coarse:before:absolute pointer-coarse:before:-inset-2.75 pointer-coarse:before:content-['']"
       >
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
           <circle cx="8" cy="8" r="6.7" fill="none" stroke="currentColor" strokeWidth="1.3" />

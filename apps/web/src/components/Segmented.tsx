@@ -23,7 +23,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
           title={o.title}
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
-          className="rounded border-0 bg-transparent px-1 py-1 text-xs font-semibold tracking-wide text-muted aria-pressed:bg-panel aria-pressed:text-ink aria-pressed:shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="pointer-coarse:min-h-10 rounded border-0 bg-transparent px-1 py-1 text-xs font-semibold tracking-wide text-muted aria-pressed:bg-panel aria-pressed:text-ink aria-pressed:shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           {o.label}
         </button>

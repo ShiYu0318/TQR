@@ -6,9 +6,12 @@ import { cmToSlider, sliderToCm } from "@/three/live";
 import { RightColumn } from "./RightColumn";
 import { ControlBar } from "./ControlBar";
 import { BusyOverlay } from "./BusyOverlay";
-import { Hint } from "./Hint";
+import { Hint, ScanAnnouncer } from "./Hint";
+import { StaleBadge } from "./StaleBadge";
 import { live, subscribeLive } from "@/three/live";
 import { scheduleScan } from "@/lib/scan";
+import { maxDistance } from "@/lib/useMaxDistance";
+import { isCompact } from "@/lib/compact";
 
 /**
  * The 3D view with its overlays. Owns three behaviours of the stage as a whole:
@@ -18,7 +21,9 @@ import { scheduleScan } from "@/lib/scan";
  */
 export function StageView() {
   const box = useRef<HTMLDivElement>(null);
+  const view = useRef<HTMLDivElement>(null);
   const clean = useStudio((s) => s.clean);
+  const busy = useStudio((s) => s.busy);
   const setClean = useStudio((s) => s.setClean);
   const [fullscreen, setFullscreen] = useState(false);
   const [maxi, setMaxi] = useState(false);
@@ -69,6 +74,15 @@ export function StageView() {
   const result = useStudio((s) => s.result), model = useStudio((s) => s.model), lookName = useStudio((s) => s.look.look);
   useEffect(() => scheduleScan(120), [result, model, lookName]);
 
+  // ---- on a phone the Generate button is far below the stage: bring the view back when a solve starts
+  useEffect(() => {
+    if (!busy || !isCompact() || window.scrollY === 0) return;
+    const r = view.current!.getBoundingClientRect();
+    if (r.top >= 0 && r.bottom <= window.innerHeight) return;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    view.current!.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+  }, [busy]);
+
   // ---- full screen
   useEffect(() => {
     const sync = () => setFullscreen(document.fullscreenElement === box.current);
@@ -98,8 +112,8 @@ export function StageView() {
   useEffect(() => {
     const el = box.current!;
     const nudge = (dv: number) => {
-      const s = useStudio.getState(), v = Math.max(0, Math.min(1000, cmToSlider(s.camera.distanceCm) + dv));
-      s.setCamera({ distanceCm: sliderToCm(v) });
+      const s = useStudio.getState(), max = maxDistance(s), v = Math.max(0, Math.min(1000, cmToSlider(s.camera.distanceCm, max) + dv));
+      s.setCamera({ distanceCm: sliderToCm(v, max) });
     };
     const onWheel = (e: WheelEvent) => {
       if (!(e.target instanceof HTMLCanvasElement)) return;
@@ -136,11 +150,16 @@ export function StageView() {
       onPointerMove={onPointerMove}
       onPointerLeave={onPointerLeave}
       onPointerDown={(e) => e.target instanceof HTMLCanvasElement && !(e.target as HTMLElement).closest('[role=img]') && useStudio.getState().setCamera({ spin: null })}
-      className={`stage area-stage relative min-h-0 min-w-0 overflow-hidden rounded-lg border border-rule bg-sunk max-[900px]:aspect-square ${clean ? "clean" : ""} ${hot ? "hot" : ""} ${maxi ? "!fixed inset-0 z-50 rounded-none! border-0!" : ""} [&:fullscreen]:rounded-none [&:fullscreen]:border-0`}
+      className={`stage area-stage relative min-h-0 min-w-0 overflow-hidden rounded-lg border border-rule bg-sunk max-[900px]:flex max-[900px]:flex-col ${clean ? "clean" : ""} ${hot ? "hot" : ""} ${maxi ? "maxi !fixed inset-0 z-50 rounded-none! border-0!" : ""} [&:fullscreen]:rounded-none [&:fullscreen]:border-0`}
     >
-      <Stage />
+      {/* one column: a square view, the controls in the flow under it */}
+      <div ref={view} className="stage-view absolute inset-0 max-[900px]:relative max-[900px]:inset-auto max-[900px]:aspect-square max-[900px]:w-full max-[900px]:flex-none max-[900px]:scroll-mt-2">
+        <Stage />
+        <Hint />
+        <StaleBadge />
+        <ScanAnnouncer />
+      </div>
       <BusyOverlay />
-      <Hint />
       <ControlBar />
       <RightColumn fullscreen={fullscreen || maxi} onFullscreen={toggleFullscreen} onHide={toggleClean} />
     </div>

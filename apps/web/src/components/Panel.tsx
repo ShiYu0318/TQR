@@ -15,7 +15,7 @@ interface Props {
 
 /**
  * A foldable settings panel. Closed, the chevron points into the page (right / left); open, it points down.
- * Every panel starts closed when the page opens.
+ * Only the content panel is open when the page opens.
  */
 export function Panel({ id, title, side, children, hidden }: Props) {
   const open = useStudio((s) => s.panels[id] ?? false);

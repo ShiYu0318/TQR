@@ -22,11 +22,12 @@ export function viewDirection(azimuth: number, elevation: number, out = new THRE
 
 /**
  * Distance is a dolly zoom: the field of view narrows as the camera backs off, so the model keeps its size on screen
- * and only the perspective weakens (at 10 m it is close to orthographic, like a telephoto shot).
+ * and only the perspective weakens (from several metres it is close to orthographic, like a telephoto shot).
  */
 export function CameraRig({ size, minPolar, maxPolar }: Props) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const invalidate = useThree((s) => s.invalidate);
+  const narrow = useThree((s) => Math.min(1, s.size.width / Math.max(1, s.size.height))); // an upright screen: fit the width
   const controls = useRef<OrbitControlsImpl>(null);
   const distanceCm = useStudio((s) => s.camera.distanceCm);
   const request = useStudio((s) => s.viewRequest);
@@ -36,14 +37,14 @@ export function CameraRig({ size, minPolar, maxPolar }: Props) {
 
   useEffect(() => {
     const d = distanceCm * 10;
-    camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan((size * 0.72) / d));
+    camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan((size * 0.72) / narrow / d));
     camera.near = Math.max(1, d - size * 2);
     camera.far = d + size * 2;
     camera.updateProjectionMatrix();
     camera.position.setLength(d);
     controls.current?.update();
     invalidate();
-  }, [camera, distanceCm, size, invalidate]);
+  }, [camera, distanceCm, size, narrow, invalidate]);
 
   useEffect(() => {
     if (request.id === applied.current) return;

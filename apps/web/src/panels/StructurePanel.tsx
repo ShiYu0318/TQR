@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { t, useT } from "@/i18n";
 
 const METHODS: [Method, string, string][] = [
-  ["bridge+strut", "格體橋接＋最少支架", "用整顆格體把碎塊連起來，只在被定位圖案封住的地方加細支架"],
+  ["bridge+strut", "格體橋接＋細支架", "用整顆格體把碎塊連起來，只在被定位圖案封住的地方加細支架"],
   ["bridge", "只用格體橋接，不加支架", "主體連成一塊；被封住的小碎塊會分開（數學上無法避免）"],
   ["strut", "細支架", "刪掉多餘格體，全部用沿格線的細支架連起來"],
   ["free", "不必相連：最少格體", "適合封在透明樹脂或雷射內雕水晶裡"],
