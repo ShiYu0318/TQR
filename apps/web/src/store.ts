@@ -90,6 +90,8 @@ interface State {
   panels: Record<string, boolean>;
   /** controls hidden from the 3D view */
   clean: boolean;
+  /** the model fills the screen and tours its codes by itself (stage/DisplayMode) */
+  display: boolean;
   design: Design;
   /** per view, what was typed into the content types it had before, so switching back brings it back */
   typed: Record<string, Values>[];
@@ -158,6 +160,7 @@ export const useStudio = create<State>()(
       model: "sil",
       panels: { content: true },
       clean: false,
+      display: false,
       design: {
         mode: "3qr",
         content: [url("https://s.gd/aaa1"), url("https://s.gd/bbb2"), url("https://s.gd/ccc3")],

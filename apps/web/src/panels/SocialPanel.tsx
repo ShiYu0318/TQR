@@ -142,6 +142,11 @@ export function SocialPanel() {
       <button type="button" id="clipPreview" className={buttonClass} disabled={!stops || share !== null} aria-pressed={touring} onClick={() => useStudio.getState().setCamera({ spin: touring ? null : "tour" })}>
         {t(touring ? "停止預覽" : "在畫面上預覽轉動")}
       </button>
+      <Labelled topic="全螢幕展示" info={<p>{t("給攤位或店裡的螢幕用：模型填滿畫面，依上面的秒數輪流停在每個 QR 碼，螢幕不會休眠。訪客可以自己轉，放開 8 秒後繼續輪播。按 Esc 結束。")}</p>}>
+        <button type="button" id="displayStart" className={buttonClass} disabled={!stops || share !== null} onClick={() => useStudio.setState({ display: true })}>
+          {t("全螢幕展示")}
+        </button>
+      </Labelled>
       {made && (
         <div className="flex flex-col gap-2" id="clipResult">
           {made.clip.ext === "mp4" || made.clip.ext === "webm" ? (

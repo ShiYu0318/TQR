@@ -7,6 +7,9 @@ import { viewDirection } from "./CameraRig";
 import { currentStops } from "@/lib/clip";
 import { tourAt } from "@/lib/tour";
 
+/** how far the tour is, for the captions of the display mode */
+export const tourClock = { seconds: 0 };
+
 const D = THREE.MathUtils.degToRad, Y = new THREE.Vector3(0, 1, 0);
 
 /**
@@ -43,7 +46,7 @@ export function SpinDriver() {
       const stops = currentStops(), { clip, camera: view } = useStudio.getState();
       s.t += Math.min(0.1, delta);
       if (!stops.length) return;
-      const p = tourAt(stops, clip, s.t);
+      const p = tourAt(stops, clip, (tourClock.seconds = s.t));
       camera.position.copy(viewDirection(p.azimuth, p.elevation, dir.current)).multiplyScalar(view.distanceCm * 10);
       camera.up.copy(Y);
       camera.lookAt(0, 0, 0);

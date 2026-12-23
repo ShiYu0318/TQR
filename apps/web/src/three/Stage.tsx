@@ -56,7 +56,9 @@ export function Stage() {
   const tileModel = useStudio((s) => s.tile.model);
   const tileMm = useStudio((s) => s.moduleMm.tile);
   const strut = useStudio((s) => s.design.strut);
-  const look = useStudio((s) => s.look);
+  const chosen = useStudio((s) => s.look), display = useStudio((s) => s.display);
+  // on display the codes have to read, and only the silhouette does
+  const look = useMemo(() => (display && model === "sil" ? { ...chosen, look: "sil" as const } : chosen), [chosen, display, model]);
   const unconnected = useStudio((s) => s.generatedWith?.method === "free");
   // cylinders and spheres only for unconnected sculptures (they touch along lines or points)
   const shape = !unconnected && (look.shape === "cylinder" || look.shape === "sphere") ? "cube" : look.shape;
