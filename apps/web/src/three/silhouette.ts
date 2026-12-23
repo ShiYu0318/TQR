@@ -27,10 +27,14 @@ export function asScanned(scene: THREE.Scene, backlit: boolean): () => void {
   };
 }
 
-/** the pixels of a render target, top row first (GL rows run bottom-up), read without making the page wait for the GPU */
+/**
+ * The pixels of a render target, top row first (GL rows run bottom-up), read without making the page wait for the GPU.
+ * That wait runs on timers, which browsers slow to one a second in a hidden tab, so there the page does wait.
+ */
 export async function readTarget(gl: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, buffer: Uint8Array): Promise<ImageData> {
   const w = target.width, h = target.height, out = new Uint8ClampedArray(w * h * 4);
-  await gl.readRenderTargetPixelsAsync(target, 0, 0, w, h, buffer);
+  if (document.hidden) gl.readRenderTargetPixels(target, 0, 0, w, h, buffer);
+  else await gl.readRenderTargetPixelsAsync(target, 0, 0, w, h, buffer);
   for (let y = 0; y < h; y++) out.set(buffer.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
   return new ImageData(out, w, h);
 }
