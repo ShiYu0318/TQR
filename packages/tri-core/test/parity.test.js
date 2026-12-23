@@ -35,5 +35,14 @@ describe("generate", () => {
     expect(r.kinds).toEqual(["qr", "qr", "qr"]);
     expect(r.evals.every((e) => e.ok)).toBe(true);
     expect(r.onePiece).toBe(true);
+    expect(r.printedPieces).toBe(1);
+    expect(r.strutViews.every((s) => s.ok && s.findersClean && s.finderCrossings === 6)).toBe(true);
+    r.evals.forEach((e) => e.blockErrors.forEach((b, i) => expect(b).toBeLessThanOrEqual(e.budget[i])));
+  });
+  it("counts loose cubes as separate pieces", () => {
+    const qr = ref.demo.qr.map((m) => Uint8Array.from(m));
+    const r = TRI.generate({ qr, version: ref.demo.version, level: "H", mode: "3qr", method: "bridge" });
+    expect(r.printedPieces).toBe(r.pieces);
+    expect(r.onePiece).toBe(false);
   });
 });

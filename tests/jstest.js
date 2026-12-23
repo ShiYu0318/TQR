@@ -37,4 +37,14 @@ for (const [mode, method, relaxed] of [['3qr','dust',false],['3qr','strut',false
   const r = TRI.generate({qr, version: ref.demo.version, level: 'H', mode, method, relaxed, budget: 0.5});
   console.log(mode, method + (relaxed ? '(relaxed)' : ''), `cubes=${r.cubes} struts=${r.struts} pieces=${r.pieces} main=${r.mainShare.toFixed(2)} cert=[${r.evals.map(e => e.ok)}] blocks=${JSON.stringify(r.evals.map(e => e.blockErrors))} func=${r.evals.map(e=>e.funcErrors)} ${r.ms}ms`);
 }
-process.exit(bad);
+// the exact sculptures Python makes from the same matrices, cube for cube and strut for strut
+// (fixture from tests/make_solver_ref.py)
+for (const R of require('./fixtures/js_ref_solver.json')) {
+  const r = TRI.generate({qr: R.qr.map(s => Uint8Array.from(s, Number)), version: R.version, level: 'H', mode: R.mode, method: R.method, budget: 0.5});
+  const cubes = []; r.V.forEach((x, i) => { if (x) cubes.push(i); });
+  const ok = sameArr(cubes, R.cubes) && sameArr(r.E.flat(), R.struts.flat()) && r.printedPieces === R.printed_pieces &&
+    r.strutViews.every((s, i) => s ? s.findersClean && sameArr([s.finderCrossings, s.separatorCrossings], R.crossings[i]) : R.crossings[i] === null);
+  console.log(`${R.mode} ${R.method} v${R.version}: ${r.cubes} cubes, ${r.struts} struts, ${r.printedPieces} printed piece(s) ${ok ? 'matches Python' : 'MISMATCH'}`);
+  if (!ok) bad++;
+}
+process.exit(bad ? 1 : 0);

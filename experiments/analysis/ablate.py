@@ -1,10 +1,10 @@
 """Ablation harness: every method x view-mode gets the same checks."""
-import time, json, sys, random, string
+import time, json, random, string
 import numpy as np
 from PIL import Image, ImageFilter
 from tqr.tri import *
 from tqr.qr3 import decode_all
-from tqr.paths import DATA
+from tqr.paths import DATA, save_path, script_args
 
 METHODS = ["dust", "strut", "bridge", "bridge+strut", "bridge_relaxed", "bridge_relaxed+strut", "free_greedy", "free_milp"]
 
@@ -67,7 +67,7 @@ def run(links, mode="3qr", method="bridge", budget=0.5, boost=0, logo_kind="hear
         "mode": mode, "method": method, "n": int(views[0].T.shape[0]), "version": int(views[0].S["version"]),
         "cubes": int(V.sum()), "struts": int(len(E)),
         "pieces_cubes_only": pieces, "main_share": round(share, 3),
-        "one_piece": bool(pieces == 1 or len(E) > 0),
+        "one_piece": printed_pieces(V, E) == 1,
         "certified": all(e["ok"] for v, e in zip(views, ev) if v.kind == "qr"),
         "func_damage": int(sum(e.get("func_errors", 0) for e in qr_ev)),
         "worst_block_use": float(max((e["block_errors"] / np.maximum(e["cap"], 1)).max() for e in qr_ev)),
@@ -89,8 +89,10 @@ def random_links(rng, k=3):
 
 
 if __name__ == "__main__":
-    what = sys.argv[1] if len(sys.argv) > 1 else "demo"
-    if what == "demo":
+    what = (script_args() or ["demo"])[0]
+    if what != "demo":
+        raise SystemExit("usage: python ablate.py [demo] [--update-data]")
+    else:
         links = ["https://s.gd/aaa1", "https://s.gd/bbb2", "https://s.gd/ccc3"]
         rows = []
         for mode in ("3qr", "2qr_wall", "2qr_logo"):
@@ -99,4 +101,4 @@ if __name__ == "__main__":
                 rows.append(r)
                 print(json.dumps({k: r[k] for k in ("mode", "method", "cubes", "struts", "pieces_cubes_only", "main_share",
                                                     "one_piece", "certified", "func_damage", "decoded", "worst_block_use", "time_s")}), flush=True)
-        json.dump(rows, open(DATA / "ablate_demo.json", "w"), indent=1, default=str)
+        json.dump(rows, open(save_path(DATA, "ablate_demo.json"), "w"), indent=1, default=str)

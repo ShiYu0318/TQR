@@ -450,7 +450,7 @@ var TRI = (function () {
     return {find: find, union: function (a, b) { var ra = find(a), rb = find(b); if (ra === rb) return false; parent[ra] = rb; return true; }};
   }
 
-  // Steiner tree for one choice of ring side; {cost, edges}
+  // Steiner tree for one choice of ring side; {stray: edges on a ring outside its pair, cost, edges}
   function strutTree(V, views, n, L, side) {
     var n2 = n * n, N3 = n2 * n, lab = L.lab, K = L.K, stride = [n2, n, 1], i, k, ax, vi, u, v;
     var W = stride.map(function () { return new Int32Array(N3); });      // W[ax][u]: edge from corner u one step along ax
@@ -530,13 +530,14 @@ var TRI = (function () {
       addEdge(e[3], e[4]);
       [e[3], e[4]].forEach(function (s) { while (pred[s] >= 0) { addEdge(s, pred[s]); s = pred[s]; } });
     });
-    var out = [], total = 0;
+    var out = [], total = 0, stray = 0;
     Array.from(edges).sort(function (p, q2) { return p - q2; }).forEach(function (key2) {
       var p = Math.floor(key2 / N3), q2 = key2 - p * N3;
       if (V[p] && V[q2]) return;
-      out.push([p, q2]); total += W[stride.indexOf(q2 - p)][p];
+      var we = W[stride.indexOf(q2 - p)][p];
+      out.push([p, q2]); total += we; if (we >= W_RING_DOT) stray++;
     });
-    return {cost: total, edges: out};
+    return {stray: stray, cost: total, edges: out};
   }
 
   // Join all pieces of V with thin struts. Struts keep off the white modules of finders and separators, except for two
@@ -547,8 +548,8 @@ var TRI = (function () {
     if (L.K <= 1) return [];
     for (var side = 1; side >= 0; side--) {              // side 1 suits the usual unmirrored reading in more rotations
       var t = strutTree(V, views, n, L, side);
-      if (!best || t.cost < best.cost) best = t;
-      if (best.cost < W_RING_DOT) break;
+      if (!best || t.stray < best.stray || (t.stray === best.stray && t.cost < best.cost)) best = t;
+      if (!best.stray) break;
     }
     return best.edges;
   }

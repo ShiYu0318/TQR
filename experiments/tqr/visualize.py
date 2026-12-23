@@ -4,7 +4,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from scipy import ndimage
-from tqr.paths import FIGURES
+from tqr.paths import FIGURES, save_path
 
 def make_qr_matrix(data, error_correction=qrcode.constants.ERROR_CORRECT_H):
     qr = qrcode.QRCode(error_correction=error_correction, box_size=1, border=0)
@@ -46,5 +46,5 @@ ax2.set_title(f"Only the LARGEST physically-connected chunk\n{int(sizes.max())} 
 ax2.set_box_aspect([1,1,1])
 
 plt.tight_layout()
-plt.savefig(FIGURES / "dust_vs_connected.png", dpi=140)
+plt.savefig(save_path(FIGURES, "dust_vs_connected.png"), dpi=140)
 print("saved")

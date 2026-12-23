@@ -9,6 +9,7 @@ Egg-crate v2:
 import numpy as np
 from PIL import Image, ImageFilter
 from .eggcrate import EMPTY, WHITE, BLACK, read
+from .qrstruct import function_classes
 
 VIEWS = ("T", "N", "E", "S", "W")
 AZ = {"N": 0, "E": 90, "S": 180, "W": 270}
@@ -24,13 +25,11 @@ def cell_map(view, r, c, n):
 
 
 def function_mask(n):
-    """Modules belonging to finder+separator (8x8 at 3 corners), timing row/col 6, alignment (v>=2)."""
-    F = np.zeros((n, n), bool)
-    F[:8, :8] = F[:8, n - 8:] = F[n - 8:, :8] = True
+    """Modules every code of this size shares: finder + separator, timing, alignment, version info (v7 and up)."""
+    F = np.isin(function_classes((n - 17) // 4), (1, 2, 3, 4))
     F[6, :] = F[:, 6] = True
-    if n >= 25:
-        a = n - 7
-        F[a - 2:a + 3, a - 2:a + 3] = True
+    if n >= 45:
+        F[:6, n - 11:n - 8] = F[n - 11:n - 8, :6] = True
     return F
 
 

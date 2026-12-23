@@ -12,10 +12,8 @@ the two parallel walls are edge-on and the far wall shows its coloured face -> o
 World axes: x = east, y = north, z = up.  Colour codes: 0 empty, 1 white, 2 black.
 """
 import numpy as np
-from .qr3 import qr_matrix, decode_all
+from .qr3 import qr_matrix, decode_all, zbar_decode, zxing_decode
 from PIL import Image, ImageFilter
-import zxingcpp
-from pyzbar.pyzbar import decode as zbar_decode
 
 EMPTY, WHITE, BLACK = 0, 1, 2
 
@@ -130,9 +128,7 @@ def render(G, az_deg, el_deg, dist, res=520, fov_deg=None, step=0.25, light=(0.3
 def read(im):
     zb = [r.data.decode("utf-8", "replace") for r in zbar_decode(im)]
     zx = []
-    for r in zxingcpp.read_barcodes(im):
-        if not r.valid:
-            continue
+    for r in zxing_decode(im):
         p = r.position
         tl, tr, br = np.array([p.top_left.x, p.top_left.y]), np.array([p.top_right.x, p.top_right.y]), np.array([p.bottom_right.x, p.bottom_right.y])
         a, b = tr - tl, br - tl

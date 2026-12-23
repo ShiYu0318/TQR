@@ -9,7 +9,7 @@ from scipy import ndimage
 from PIL import Image
 from tqr.qr3 import *
 from tqr.solver import solve, evaluate
-from tqr.paths import DATA, FIGURES
+from tqr.paths import DATA, FIGURES, save_path
 
 links = ["https://s.gd/aaa1", "https://s.gd/bbb2", "https://s.gd/ccc3"]
 c = json.load(open(DATA / "best_combo.json"))["combo"]
@@ -18,7 +18,7 @@ QY = np.rot90(qr_matrix(links[1], mask=c[2]), c[3])
 QX = np.rot90(qr_matrix(links[2], mask=c[4]), c[5])
 k = 5
 F, V, T, info = solve(QZ, QY, QX, k=k)
-np.save(DATA / "F_best.npy", F)
+np.save(save_path(DATA, "F_best.npy"), F)
 print("(a) orthographic")
 evaluate(F, QZ, QY, QX, k, links, label="best")
 
@@ -80,5 +80,5 @@ for dist_cm in (25, 40, 60, 100, 150, 250):
         zb, zx = decode_all(im)
         r.append("OK" if (l in zb or l in zx) else "--")
         if dist_cm in (40, 250) and axis == 2:
-            im.save(FIGURES / f"persp_top_{dist_cm}cm.png")
+            im.save(save_path(FIGURES, f"persp_top_{dist_cm}cm.png"))
     print(f"   camera at {dist_cm:4d} cm: top/front/side = {r}")

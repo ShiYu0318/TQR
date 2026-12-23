@@ -208,7 +208,7 @@ def solve_bridge(views, max_add=6, verbose=False):
     while True:
         it += 1
         dark = project(M)
-        unc_maps = [r & ~d & ~(v.accepted if v.kind == "qr" else False) for v, r, d in zip(views, req, dark)]
+        unc_maps = [r & ~d & ~v.accepted for v, r, d in zip(views, req, dark)]
         unc = np.concatenate([u.ravel() for u in unc_maps]).astype(float)
         if unc.sum() == 0:
             break
@@ -334,7 +334,8 @@ def strut_pixel_costs(v, side):
 
 
 def _strut_tree(V, views, lab, K, sides):
-    """Steiner tree (Mehlhorn) on the module-corner lattice for one choice of ring sides. Returns (cost, edges)."""
+    """Steiner tree (Mehlhorn) on the module-corner lattice for one choice of ring sides. Returns ((edges on a ring outside its
+    pair, total cost), edges)."""
     n = V.shape[0]
     n2, N3 = n * n, n ** 3
     stride = (n2, n, 1)
@@ -436,8 +437,8 @@ def _strut_tree(V, views, lab, K, sides):
     inside = V.ravel()
     edges = sorted(e for e in edges if not (inside[e[0]] and inside[e[1]]))
     axis_of = {n2: 0, n: 1, 1: 2}
-    total = sum(int(W[axis_of[v - u]].ravel()[u]) for u, v in edges)
-    return total, edges
+    cost = [int(W[axis_of[v - u]].flat[u]) for u, v in edges]
+    return (sum(c >= W_RING_DOT for c in cost), sum(cost)), edges
 
 
 def _touches(V, p):
@@ -459,7 +460,7 @@ def connect_pieces(V, views):
         t = _strut_tree(V, views, lab, K, (side,) * 3)
         if best is None or t[0] < best[0]:
             best = t
-        if best[0] < W_RING_DOT:
+        if best[0][0] == 0:
             break
     return np.array(best[1]) if best[1] else np.zeros((0, 2), int)
 
@@ -681,7 +682,8 @@ def strut_views(V, E, views, width=0.2):
       finder_crossings     white finder modules a strut runs through
       separator_crossings  white separator modules a strut runs through
       finders_clean        every finder ring is untouched or crossed only by one pair from ring_gates. Otherwise ZXing
-                           does not find the code in a sharp image; ZBar does not mind."""
+                           does not find the code in a sharp image; with the pair it does, except turned by 180
+                           degrees. ZBar reads it either way."""
     n = V.shape[0]
     run, dot = np.zeros((3, 2, n, n), bool), np.zeros((3, n, n), bool)
     for a, b, ax in strut_cells(V, E):
@@ -798,7 +800,7 @@ def center_overlay(n, size, pixels, dx=0, dy=0):
 
 
 def build_views(links, mode="3qr", level="H", budget_frac=0.5, logo_kind="heart", logo_budget=0.1,
-                version=None, masks=(None, None, None), allow_func=(), rots=(0, 0, 0), version_boost=0):
+                version=None, masks=(None, None, None), allow_func=(), rots=(0, 0, 0), version_boost=0, logo_text="NCU"):
     qrs = links[:3] if mode == "3qr" else links[:2]
     mats = [make_qr(l, level, version)[:2] for l in qrs]
     v = min(40, max(m[1] for m in mats) + version_boost)
@@ -809,5 +811,5 @@ def build_views(links, mode="3qr", level="H", budget_frac=0.5, logo_kind="heart"
     if mode == "2qr_wall":
         views.append(View("wall", np.ones((n, n), bool)))
     elif mode == "2qr_logo":
-        views.append(View("logo", logo(logo_kind, n), logo_budget=logo_budget))
+        views.append(View("logo", logo(logo_kind, n, logo_text), logo_budget=logo_budget))
     return views
