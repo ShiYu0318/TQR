@@ -34,9 +34,11 @@ export function Scanner({ backlitForScan, modules }: { backlitForScan: boolean; 
     captureScan = async () => {
       const swaps: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
       const background = scene.background, hidden: THREE.Object3D[] = [];
+      // clear parts: what they do to the light is not simulated
+      scene.traverse((o) => o.name === "ghost" && (hidden.push(o), (o.visible = false)));
       if (backlitForScan) {
         scene.traverse((o) => {
-          if (o.name === "cubes" || o.name === "struts") swaps.push([o as THREE.Mesh, (o as THREE.Mesh).material]), ((o as THREE.Mesh).material = SILHOUETTE);
+          if (o.name === "cubes" || o.name === "struts" || o.name === "stand") swaps.push([o as THREE.Mesh, (o as THREE.Mesh).material]), ((o as THREE.Mesh).material = SILHOUETTE);
           if (o.name === "studio" && o.visible) hidden.push(o), (o.visible = false);
         });
         scene.background = WHITE;

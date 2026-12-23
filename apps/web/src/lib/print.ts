@@ -32,8 +32,14 @@ export const PROCESS_IDS = Object.keys(PROCESSES) as ProcessId[];
 /** how the model on screen is printed: remembered with the design, never seen by the solver */
 export interface PrintSettings {
   process: ProcessId;
+  /** a stand under the sculpture, with a groove for a light panel of this thickness (mm) behind the front view */
+  stand: boolean;
+  slot: boolean;
+  panelMm: number;
 }
-export const DEFAULT_PRINT: PrintSettings = { process: "fdm04" };
+export const DEFAULT_PRINT: PrintSettings = { process: "fdm04", stand: false, slot: false, panelMm: 5 };
+/** thickness of a light panel, in mm */
+export const PANEL_MM = [1, 15] as const;
 
 /** what the checks need to know about a model, whatever its size */
 export interface Shape {
@@ -73,6 +79,8 @@ export function tileShape(vox: number): Shape {
   return { kind: "tile", thin: vox / 5, gap: 1 - (2 * vox) / 5, edges: 0 };
 }
 
+/** struts wider than this share of a module shade the light modules so much that simulated scans fail */
+const READABLE = 0.25 + 1e-6;
 const EPS = 1e-6;
 const mm = (x: number) => +x.toFixed(2);
 
@@ -104,6 +112,7 @@ export function printChecks(shape: Shape, p: Process, moduleMm: number, size: nu
     add("colour", p.twoColour, p.twoColour ? msg("需要能印兩種顏色的機器") : msg("這種製程通常一次只印一種顏色，蛋格需要深淺兩色"));
   } else {
     if (shape.thin) add("strut", thin >= p.strut - EPS, msg("細支架寬 {x} mm，至少要 {min} mm", { x: mm(thin), min: p.strut }));
+    if (shape.thin > READABLE) add("shade", false, msg("支架佔一格的 {p}%：模擬讀碼時，超過 25% 就幾乎讀不到，請改細支架、放大模組", { p: Math.round(100 * shape.thin) }));
     add("cube", moduleMm >= p.strut - EPS, msg("格體邊長 {x} mm，至少要 {min} mm", { x: mm(moduleMm), min: p.strut }));
   }
   add("gap", gap >= p.gap - EPS, msg("最窄的空隙 {x} mm，至少要 {min} mm", { x: mm(gap), min: p.gap }));

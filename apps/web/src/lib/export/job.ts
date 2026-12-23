@@ -1,6 +1,7 @@
 // One mesh export from start to finish: only the solids the format needs, then the file. Runs in the mesh worker.
 import { objText, stlBinary, threeMF } from "./formats";
 import { buildMesh, type Part } from "./mesh";
+import { fuse } from "./parts";
 
 export type MeshFormat = "stl" | "obj" | "3mf";
 
@@ -14,7 +15,7 @@ export interface MeshFile {
 
 export async function buildFile(format: MeshFormat, parts: Part[]): Promise<MeshFile> {
   // STL and OBJ hold one body: the boxes of every part together
-  const wanted = format === "3mf" ? parts : [{ ...parts[0], name: "tqr", boxes: Int32Array.from(parts.flatMap((p) => Array.from(p.boxes))) }];
+  const wanted = format === "3mf" ? parts : [fuse(parts)];
   const meshes = [];
   for (const { name, color, boxes, scale } of wanted) meshes.push({ name, color, mesh: await buildMesh(boxes, scale) });
   return {

@@ -38,7 +38,7 @@ describe("printability", () => {
   it.each(PROCESS_IDS)("%s: the smallest module passes and a tenth less does not", (id) => {
     const p = PROCESSES[id];
     for (const shape of [sculptureShape(r, 0.2), sculptureShape(r, 0.3), tileShape(TILE.vox)]) {
-      const s = smallestModule(shape, p)!, details = (m: number) => failed(shape, p, m, [1, 1, 1]).filter((x) => x !== "edges" && x !== "colour");
+      const s = smallestModule(shape, p)!, details = (m: number) => failed(shape, p, m, [1, 1, 1]).filter((x) => !["edges", "colour", "shade"].includes(x));
       expect(details(s)).toEqual([]);
       if (s > 1) expect(details(s - 0.1)).not.toEqual([]);
     }
@@ -47,6 +47,10 @@ describe("printability", () => {
     const shape = sculptureShape(r, 0.2);
     expect(failed(shape, PROCESSES.fdm04, 3, [87, 87, 87])).toContain("strut");
     expect(smallestModule(shape, PROCESSES.fdm04)).toBe(4);
+  });
+  it("says when struts are too wide to scan through", () => {
+    expect(failed(sculptureShape(r, 0.25), PROCESSES.fdm04, 6, [174, 174, 174])).not.toContain("shade");
+    expect(failed(sculptureShape(r, 0.3), PROCESSES.fdm04, 6, [174, 174, 174])).toContain("shade");
   });
   it("without struts only cubes and gaps count", () => {
     const shape = sculptureShape({ ...r, E: [] }, 0.1);

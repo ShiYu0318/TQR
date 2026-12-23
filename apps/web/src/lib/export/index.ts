@@ -5,12 +5,14 @@ import { farDistanceCm, occupiedCells } from "@/three/geometry";
 import { captureView } from "@/three/Scanner";
 import { TILE_VIEWS } from "@/lib/tile";
 import { tileCode } from "@/lib/tileSolve";
+import { currentExtras } from "@/lib/extras";
 import { t } from "@/i18n";
 import { Notice } from "./errors";
 import { fileBase } from "./fileName";
 import { saveBlob } from "./formats";
 import { sculptureParts, tileParts, type Part } from "./mesh";
 import { meshSummary } from "./messages";
+import { standPart } from "./stand";
 import { silhouetteImage, silhouettePng, silhouetteSvg } from "./twoD";
 import { buildInWorker } from "./worker";
 
@@ -64,7 +66,9 @@ export function modelParts(): Part[] {
   if (!result) throw new NoModel();
   const cells = occupiedCells(result), facts = cellFacts(result, cells);
   const finder = new Set(cells.filter((_, i) => facts.finder[i]));
-  return sculptureParts(result, design.strut / 100, moduleMm.sil, finder, look.colors);
+  const parts = sculptureParts(result, design.strut / 100, moduleMm.sil, finder, look.colors), { stand } = currentExtras();
+  if (stand) parts.push(standPart(stand));
+  return parts;
 }
 
 /** build and save the file; returns the line the panel shows */

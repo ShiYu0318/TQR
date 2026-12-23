@@ -8,7 +8,7 @@ import { LOGO_FONTS, type CenterLogo } from "./centerLogo";
 import type { LogoKind } from "./sideLogo";
 import { TILE_LIMITS, type TileDesign } from "./tile";
 import { MAX_BASE } from "./redirect";
-import { PROCESS_IDS } from "./print";
+import { PANEL_MM, PROCESS_IDS } from "./print";
 import { msg } from "@/i18n/message";
 import { BACKDROPS, GRADIENTS, PIECE_PALETTES, THEMES, type Colors } from "@/three/palette";
 
@@ -47,7 +47,7 @@ export interface SavedState {
   /** changeable links: on or off, and the site's address; left out while unused */
   fwd?: { on: boolean; b: string };
   /** how it is printed (absent in links from before this existed) */
-  print?: { proc: string };
+  print?: { proc: string; stand?: boolean; slot?: boolean; panel?: number };
   /** where the camera looks from, when the link was shared with its view */
   view?: SharedView;
 }
@@ -61,7 +61,7 @@ export function getState(withView = false): SavedState {
     logo: { k: d.sideLogo.kind, txt: d.sideLogo.text, badge: d.sideLogo.badge, lb: d.sideLogo.budget },
     method: d.method, relaxed: d.relaxed, budget: d.budget, strut: d.strut, look: l.look, bg: l.backdrop, floor: l.floor, shape: l.shape,
     theme: l.theme, mod: { ...moduleMm },
-    print: { proc: p.process },
+    print: { proc: p.process, stand: p.stand, slot: p.slot, panel: p.panelMm },
     clogo: { ...clogo, views: [...clogo.views], img: image ? { s: image.size, b: image.bits.join("") } : null },
     colors: {
       model: c.model, finder: c.finder, dark: c.dark, light: c.light, base: c.base, bridge: c.bridge, strut: c.strut, main: c.main,
@@ -174,7 +174,12 @@ export function setState(saved: Partial<SavedState> | null | undefined) {
     floor: typeof s.floor === "boolean" ? s.floor : st.look.floor,
   });
   (["sil", "tile"] as Model[]).forEach((k) => st.setModuleMm(k, num(mod[k], 1, 20, start.moduleMm[k])));
-  st.setPrint({ process: oneOf(pr.proc, PROCESS_IDS, start.print.process) });
+  st.setPrint({
+    process: oneOf(pr.proc, PROCESS_IDS, start.print.process),
+    stand: pr.stand === true,
+    slot: pr.slot === true,
+    panelMm: num(pr.panel, ...PANEL_MM, start.print.panelMm),
+  });
   const model = oneOf(s.model, ["sil", "tile"] as Model[], start.model);
   if (model !== st.model) st.setModel(model);
   const { az, el, cm } = obj(s.view);

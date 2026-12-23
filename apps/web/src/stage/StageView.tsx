@@ -72,8 +72,8 @@ export function StageView() {
       else scheduleScan(220);
     });
   }, []);
-  const result = useStudio((s) => s.result), tile = useStudio((s) => s.tile.model), model = useStudio((s) => s.model), lookName = useStudio((s) => s.look.look);
-  useEffect(() => scheduleScan(120), [result, tile, model, lookName]);
+  const result = useStudio((s) => s.result), tile = useStudio((s) => s.tile.model), model = useStudio((s) => s.model), lookName = useStudio((s) => s.look.look), print = useStudio((s) => s.print);
+  useEffect(() => scheduleScan(120), [result, tile, model, lookName, print]);
 
   // ---- on a phone the Generate button is far below the stage: bring the view back when a solve starts
   useEffect(() => {
