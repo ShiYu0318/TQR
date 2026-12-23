@@ -348,6 +348,7 @@
  "{d}：{u}": "{d}: {u}",
  "未命名": "Untitled",
  "{n}（副本）": "{n} (copy)",
+ "{n}（副本 {k}）": "{n} (copy {k})",
  "已存成新的設計。": "Saved as a new design.",
  "已更新「{n}」。": "Updated \"{n}\".",
  "已開啟「{n}」。": "Opened \"{n}\".",

@@ -12,6 +12,7 @@ import {
   newDesign,
   renameDesign,
   saveNew,
+  splitName,
   updateDesign,
   type DesignRecord,
 } from "@/lib/designs";
@@ -177,8 +178,9 @@ export function DesignsPanel() {
                     }}
                   />
                 ) : (
-                  <b className="truncate text-[13px] font-semibold" title={d.name}>
-                    {d.name}
+                  <b className="flex text-[13px] font-semibold" title={d.name}>
+                    <span className="truncate">{splitName(d.name)[0]}</span>
+                    <span className="flex-none whitespace-pre">{splitName(d.name)[1]}</span>
                   </b>
                 )}
                 <span className="text-[11px] text-muted tabular-nums">
