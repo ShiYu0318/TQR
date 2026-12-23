@@ -576,14 +576,23 @@ def solve_free_milp(views, use_budget=True, time_limit=120, lam=2.0):
 
 
 # ----------------------------------------------------------------------------- method: strut
-def prune_keep_coverage(V, views, seed=0):
+def mulberry32(a):
+    """The random generator of tri_core.js, so that both prune cubes in the same order."""
+    U = 0xFFFFFFFF
+    while True:
+        a = (a + 0x6D2B79F5) & U
+        t = ((a ^ a >> 15) * (1 | a)) & U
+        t = ((t + ((t ^ t >> 7) * (61 | t) & U)) & U) ^ t
+        yield (t ^ t >> 14) / 4294967296
+
+
+def prune_keep_coverage(V, views, seed=1):
     V = V.copy()
-    n = V.shape[0]
     cnt = project_counts(V)
     lab, K = ndimage.label(V, structure=S6)
     sizes = ndimage.sum(V, lab, range(1, K + 1))
     cells = np.argwhere(V)
-    order = np.lexsort((np.random.default_rng(seed).random(len(cells)), sizes[lab[V] - 1]))
+    order = np.lexsort((np.fromiter(mulberry32(seed), float, len(cells)), sizes[lab[V] - 1]))
     for i in order:
         x, y, z = cells[i]
         if cnt[0][x, y] > 1 and cnt[1][x, z] > 1 and cnt[2][y, z] > 1:
