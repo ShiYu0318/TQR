@@ -701,6 +701,30 @@ def strut_views(V, E, views, width=0.2):
     return out
 
 
+def printed_pieces(V, E):
+    """Face-connected pieces of the finished model, struts included: the count of strut_fine(V, E, k) for any k >= 2,
+    without building it. A strut touches the cube it runs in and the cubes against its low sides."""
+    n = V.shape[0]
+    lab, K = ndimage.label(V, structure=S6)
+    parent = {i: i for i in range(1, K + 1)}
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]; i = parent[i]
+        return i
+
+    for a, b, ax in strut_cells(V, E):
+        me = ("corner", b)
+        parent.setdefault(me, me)
+        for p in (a, b):
+            parent.setdefault(("corner", p), ("corner", p))
+            parent[find(("corner", p))] = find(me)
+            for q in (p, *(tuple(np.subtract(p, s)) for s in STEP)):
+                if min(q) >= 0 and lab[q]:
+                    parent[find(int(lab[q]))] = find(me)
+    return len({find(i) for i in parent})
+
+
 def components(V):
     lab, K = ndimage.label(V, structure=S6)
     if K == 0:

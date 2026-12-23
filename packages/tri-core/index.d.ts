@@ -97,7 +97,10 @@ export interface Result {
   struts: number;
   /** face-connected pieces of the cubes alone */
   pieces: number;
+  /** face-connected pieces of the finished model, struts included; always set by generate() */
+  printedPieces?: number;
   mainShare: number;
+  /** printedPieces is 1 */
   onePiece: boolean;
   /** one entry per view: a certificate for QR views, a check for wall and logo views */
   evals: (Certificate | ImageCheck)[];
@@ -121,6 +124,8 @@ export interface Tri {
   /** the three orthographic projections of V */
   project(V: Uint8Array, n: number): Uint8Array[];
   components(V: Uint8Array, n: number): { pieces: number; mainShare: number };
+  /** face-connected pieces of the cubes V joined by the struts E */
+  printedPieces(V: Uint8Array, E: [number, number][], n: number): number;
   label(V: Uint8Array, n: number): { lab: Int32Array; K: number; sizes: number[] };
 }
 

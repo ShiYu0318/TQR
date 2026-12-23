@@ -592,6 +592,22 @@ var TRI = (function () {
     });
   }
 
+  // Face-connected pieces of the finished model, struts included. A strut touches the cube it runs in and the cubes
+  // against its low sides.
+  function printedPieces(V, E, n) {
+    var L = label(V, n), id = new Map(), n2 = n * n, uf = unionFind(L.K + 1 + 2 * E.length), roots = new Set();
+    function corner(p) { if (!id.has(p)) id.set(p, L.K + 1 + id.size); return id.get(p); }
+    E.forEach(function (e) {
+      e.forEach(function (p) {
+        var me = corner(p), z = p % n, y = ((p / n) | 0) % n, x = (p / n2) | 0;
+        uf.union(me, corner(e[1]));
+        [p, x > 0 ? p - n2 : -1, y > 0 ? p - n : -1, z > 0 ? p - 1 : -1].forEach(function (q) { if (q >= 0 && L.lab[q]) uf.union(L.lab[q], me); });
+      });
+    });
+    for (var k = 1; k <= L.K + id.size; k++) roots.add(uf.find(k));
+    return roots.size;
+  }
+
   function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
   function pruneKeepCoverage(V, n, seed) {
@@ -748,13 +764,14 @@ var TRI = (function () {
     } else V = solveFreeGreedy(views, n, {});
     var comp = components(V, n), ev = evaluate(V, views, n), cubes = 0;
     for (var i = 0; i < V.length; i++) cubes += V[i];
+    var printed = printedPieces(V, E, n);
     return {n: n, version: S.version, V: V, E: E, bridgeMask: bridgeMask, cubes: cubes, struts: E.length,
-            pieces: comp.pieces, mainShare: comp.mainShare, onePiece: comp.pieces === 1 || E.length > 0,
+            pieces: comp.pieces, mainShare: comp.mainShare, printedPieces: printed, onePiece: printed === 1,
             evals: ev, strutViews: strutViews(V, E, views, n, spec.strutWidth), kinds: views.map(function (v) { return v.kind; }), info: info, ms: Date.now() - t0};
   }
 
   return {setTables: setTables, structure: structure, functionClasses: functionClasses, certificate: certificate,
           generate: generate, overlay: overlay, logoRaw: logoRaw, badge: badge, feasibleSet: feasibleSet, project: project,
-          components: components, label: label};
+          components: components, label: label, printedPieces: printedPieces};
 })();
 if (typeof module !== "undefined") module.exports = TRI;
