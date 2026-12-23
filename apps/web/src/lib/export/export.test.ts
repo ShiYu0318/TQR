@@ -50,12 +50,12 @@ describe("mesh building blocks", () => {
 
 describe("silhouettes", () => {
   it("the top view is drawn as seen from the top preset", () => {
-    // n = 2 and a single voxel at x = 0, y = 1: top pixel (0, 1) lands at screen (x = 1, y = 1)
+    // n = 2 and a single voxel at x = 0, y = 1: top pixel (0, 1) lands at screen (x = 0, y = 0)
     const V = new Uint8Array(8);
     V[(0 * 2 + 1) * 2 + 0] = 1;
     const { n, S } = silhouetteImage({ n: 2, V }, 0);
     expect(n).toBe(2);
-    expect(Array.from(S)).toEqual([0, 0, 0, 1]);
+    expect(Array.from(S)).toEqual([1, 0, 0, 0]);
   });
   it("svg has a quiet zone and one rect per run", () => {
     const svg = silhouetteSvg(3, Uint8Array.from([1, 1, 0, 0, 0, 0, 1, 0, 1]), 4);

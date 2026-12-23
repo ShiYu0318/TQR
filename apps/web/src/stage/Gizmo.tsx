@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { useStudio, type Model } from "@/store";
-import { TILE_TOP_AZIMUTH, VIEW_TOL, dirOf, live, subscribeLive } from "@/three/live";
+import { SIL_AZIMUTH, TILE_TOP_AZIMUTH, VIEW_TOL, dirOf, live, subscribeLive } from "@/three/live";
 import { t } from "@/i18n";
 
 const S = 88, C = S / 2, R = 30;
@@ -21,12 +21,12 @@ interface End {
 function ends(model: Model): End[] {
   const sil = model === "sil", el = sil ? 0 : 40;
   return [
-    { axis: [0, 1, 0], label: "上", colour: "#58a6ff", azimuth: sil ? 0 : TILE_TOP_AZIMUTH, elevation: 90, solid: true },
-    { axis: [0, -1, 0], label: "下", colour: "#58a6ff", azimuth: 0, elevation: -90, solid: false },
-    { axis: [0, 0, -1], label: sil ? "前" : "北", colour: "#3fb950", azimuth: 0, elevation: el, solid: true },
-    { axis: [0, 0, 1], label: sil ? "後" : "南", colour: "#3fb950", azimuth: 180, elevation: el, solid: !sil },
-    { axis: [1, 0, 0], label: sil ? "左" : "東", colour: "#f85149", azimuth: 90, elevation: el, solid: true },
-    { axis: [-1, 0, 0], label: sil ? "右" : "西", colour: "#f85149", azimuth: 270, elevation: el, solid: !sil },
+    { axis: [0, 1, 0], label: "上", colour: "#58a6ff", azimuth: sil ? SIL_AZIMUTH.top : TILE_TOP_AZIMUTH, elevation: 90, solid: true },
+    { axis: [0, -1, 0], label: "下", colour: "#58a6ff", azimuth: 180, elevation: -90, solid: false },
+    { axis: [0, 0, -1], label: sil ? "後" : "北", colour: "#3fb950", azimuth: 0, elevation: el, solid: !sil },
+    { axis: [0, 0, 1], label: sil ? "前" : "南", colour: "#3fb950", azimuth: 180, elevation: el, solid: true },
+    { axis: [1, 0, 0], label: sil ? "右" : "東", colour: "#f85149", azimuth: 90, elevation: el, solid: true },
+    { axis: [-1, 0, 0], label: sil ? "左" : "西", colour: "#f85149", azimuth: 270, elevation: el, solid: !sil },
   ];
 }
 

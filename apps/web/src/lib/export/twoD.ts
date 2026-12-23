@@ -1,5 +1,5 @@
 // 2D export (F10) with a quiet-zone border (F4). The silhouette QR of one view is the module image the certificate
-// checks, drawn as it appears on screen (top: row→left, col→down; front: row→left, col→up; side: row→right, col→up).
+// checks, drawn as its reader sees it: in every view the matrix rows run to the right and the columns upwards.
 import type { Result } from "@tqr/tri-core";
 
 export function silhouetteImage(r: Pick<Result, "n" | "V">, view: number): { n: number; S: Uint8Array } {
@@ -13,8 +13,7 @@ export function silhouetteImage(r: Pick<Result, "n" | "V">, view: number): { n: 
   for (let a = 0; a < n; a++)
     for (let b = 0; b < n; b++) {
       if (!P[a * n + b]) continue;
-      const [sx, sy] = view === 0 ? [n - 1 - a, b] : view === 1 ? [n - 1 - a, n - 1 - b] : [a, n - 1 - b];
-      S[sy * n + sx] = 1;
+      S[(n - 1 - b) * n + a] = 1;
     }
   return { n, S };
 }

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { cellCentre } from "@/three/geometry";
-import { ISO_ELEVATION, dirOf } from "@/three/live";
+import { ISO_AZIMUTH, ISO_ELEVATION, dirOf } from "@/three/live";
 import { isoPixels } from "./thumbnail";
 
 const n = 9, W = 180;
@@ -16,7 +16,7 @@ function centroid(px: Uint8ClampedArray) {
 describe("sculpture thumbnail", () => {
   it("puts every cell where the stage's isometric camera sees it (not mirrored)", () => {
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
-    camera.position.copy(dirOf(45, ISO_ELEVATION)).multiplyScalar(100);
+    camera.position.copy(dirOf(ISO_AZIMUTH, ISO_ELEVATION)).multiplyScalar(100);
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();
     for (const [x, y, z] of [[8, 0, 0], [0, 8, 0], [0, 0, 8], [8, 8, 1], [2, 5, 7]]) {

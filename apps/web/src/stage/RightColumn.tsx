@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useStudio } from "@/store";
-import { ISO_ELEVATION, cmToSlider, formatDistance, live, sliderToCm, subscribeLive } from "@/three/live";
+import { ISO_AZIMUTH, ISO_ELEVATION, cmToSlider, formatDistance, live, sliderToCm, subscribeLive } from "@/three/live";
 import { Gizmo } from "./Gizmo";
 import { useMaxDistance } from "@/lib/useMaxDistance";
 import { useCompact } from "@/lib/compact";
@@ -99,7 +99,7 @@ export function RightColumn({ fullscreen, onFullscreen, onHide }: Props) {
   const reset = () => {
     const s = useStudio.getState();
     s.setCamera({ spin: null });
-    s.requestView(45, ISO_ELEVATION, s.camera.distanceCm);
+    s.requestView(ISO_AZIMUTH, ISO_ELEVATION, s.camera.distanceCm);
     s.resetFound(model); // reset also forgets which links were scanned
   };
 

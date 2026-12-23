@@ -1,7 +1,7 @@
 import type { Result } from "@tqr/tri-core";
 import { useStudio, type Design } from "@/store";
 import { farDistanceCm } from "@/three/geometry";
-import { ISO_ELEVATION } from "@/three/live";
+import { ISO_AZIMUTH, ISO_ELEVATION, SIL_AZIMUTH } from "@/three/live";
 import { UserError, msg, type Message } from "@/i18n/message";
 import { estimateSeconds, LONG_SOLVE_S } from "./estimate";
 import { prepare, solverError, type Prepared } from "./solve";
@@ -76,6 +76,6 @@ export function showResult(result: Result, links: string[], design = useStudio.g
   const v = takePendingView(); // a shared link can carry its own view
   const far = farDistanceCm(result.n, moduleMm.sil);
   if (v) requestView(v.az, v.el, v.cm);
-  else if (iso && look.look !== "sil") requestView(45, ISO_ELEVATION, far);
-  else requestView(0, 0, far);
+  else if (iso && look.look !== "sil") requestView(ISO_AZIMUTH, ISO_ELEVATION, far);
+  else requestView(SIL_AZIMUTH.front, 0, far);
 }

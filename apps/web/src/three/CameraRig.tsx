@@ -14,7 +14,7 @@ interface Props {
 
 const D2R = THREE.MathUtils.degToRad;
 
-/** unit vector from the target to a camera at this azimuth / elevation (azimuth 0 = front, looking along +z) */
+/** unit vector from the target to a camera at this azimuth / elevation (azimuth 0 looks along +z) */
 export function viewDirection(azimuth: number, elevation: number, out = new THREE.Vector3()) {
   const a = D2R(azimuth), e = D2R(Math.max(-89.9, Math.min(89.9, elevation)));
   return out.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
