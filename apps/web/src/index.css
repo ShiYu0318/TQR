@@ -68,6 +68,17 @@ select {
 @media (min-width: 1400px) {
   .area-bottom { height: 168px; }
 }
+/* medium windows: the right panels move under the stage, so its controls no longer cover the model */
+@media (min-width: 901px) and (max-width: 1279px) {
+  body { overflow: visible; }
+  html, body, #root { height: auto; }
+  .app {
+    height: auto;
+    grid-template-columns: 320px minmax(0, 1fr);
+    grid-template-rows: auto max(480px, calc(100vh - 340px)) 198px auto;
+    grid-template-areas: "top top" "left stage" "left bottom" "right right";
+  }
+}
 @media (max-width: 900px) {
   body { overflow: visible; padding-block: 20px 32px; }
   html, body, #root { height: auto; }
