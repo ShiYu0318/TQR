@@ -90,6 +90,10 @@ interface State {
   generatedWith: Design | null;
   /** physical module size in mm, per model */
   moduleMm: Record<Model, number>;
+  /** id of the saved design being edited, or null */
+  openDesign: string | null;
+  /** something the whole page has to say (a shared link opened, ...), shown until dismissed */
+  notice: Message | null;
   viewRequest: ViewRequest;
   busy: boolean;
   /** when the current generation started (ms) */
@@ -146,6 +150,8 @@ export const useStudio = create<State>()(
       links: [],
       generatedWith: null,
       moduleMm: { sil: 3, tile: 5 },
+      openDesign: null,
+      notice: null,
       viewRequest: { azimuth: 0, elevation: 0, distanceCm: 600, id: 0 },
       busy: false,
       busySince: 0,

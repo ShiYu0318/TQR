@@ -9,9 +9,6 @@ import { live, subscribeLive } from "@/three/live";
 import { t, useT } from "@/i18n";
 import { msg, say, type Message } from "@/i18n/message";
 
-/** set by main.tsx when the page opened on a shared link */
-export const sharedNote: { text: Message | null } = { text: null };
-
 /**
  * The link for the design on screen, kept ready (compressing takes a moment) so a click can copy it at once: browsers
  * only allow writing to the clipboard straight from the click. With `withView` it follows the camera too. `stale` is
@@ -50,7 +47,7 @@ export function useShareLink(withView: boolean) {
 /** Hand the design to someone else: a link that opens it. */
 export function SharePanel() {
   useT();
-  const [note, setNote] = useState<Message | null>(() => sharedNote.text);
+  const [note, setNote] = useState<Message | null>(null);
   const [withView, setWithView] = useState(false);
   const [shown, setShown] = useState("");
   const { link, stale, fresh } = useShareLink(withView);

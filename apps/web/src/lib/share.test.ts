@@ -1,12 +1,12 @@
 // Share tokens must round-trip, and unknown or broken settings must not get in.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useStudio } from "@/store";
-import { decodeShare, decodeState, encodeShare, encodeState, getState, setState, takePendingView } from "./share";
+import { decodeShare, decodeState, encodeShare, encodeState, getState, MAX_STATE_BYTES, openSharedHash, setState, takePendingView } from "./share";
 
 describe("share tokens", () => {
   it("round-trip the whole design, look and module sizes", () => {
     const st = useStudio.getState();
-    st.setContent(1, { type: "wifi", fields: { ssid: "咖啡廳 Wi-Fi", password: "p@ss", enc: "WPA" } });
+    st.setContent(1, { type: "wifi", fields: { ssid: "咖啡廳 Wi-Fi", pass: "p@ss", enc: "WPA" } });
     st.setDesign({ mode: "2qr_logo", level: "Q", version: 4, method: "strut", strut: 25, relaxed: true });
     st.setDesign({ centerLogo: { ...st.design.centerLogo, kind: "image", views: [1], image: { size: 3, bits: [1, 0, 1, 0, 1, 0, 1, 0, 1] } } });
     st.setLook({ look: "pieces", shape: "rounded", backdrop: "paper", floor: false, colors: { ...st.look.colors, palette: "neon", fill: "gradient", gradDir: "diag", model: "#123456" } });
@@ -21,10 +21,15 @@ describe("share tokens", () => {
     setState(decodeState(tok));
     expect(getState()).toEqual(before);
   });
-  it("rejects what is not v1 settings and ignores unknown values", () => {
+  it("rejects what is not v1 settings and replaces unknown values with the initial design's", () => {
     expect(() => setState(null)).toThrow();
     expect(() => setState({ v: 2 } as never)).toThrow();
+    useStudio.setState(useStudio.getInitialState());
     const before = getState();
+    // edits of the viewer must not show through
+    useStudio.getState().setDesign({ level: "L", strut: 30, version: 9 });
+    useStudio.getState().setContent(0, { type: "tel", fields: { num: "1" } });
+    useStudio.getState().setModuleMm("sil", 9);
     setState({ v: 1, content: [{ t: "nope", f: {} }], mode: "5qr", ec: "X", bg: "nowhere", mod: { sil: 99, tile: 0 }, colors: { model: "red" } } as never);
     const after = getState();
     expect(after.content).toEqual(before.content);
@@ -33,6 +38,26 @@ describe("share tokens", () => {
     expect(after.bg).toBe(before.bg);
     expect(after.mod).toEqual(before.mod);
     expect(after.colors.model).toBe(before.colors.model);
+    expect(after).toEqual(before);
+  });
+  it("checks the type of every value", () => {
+    useStudio.setState(useStudio.getInitialState());
+    const before = getState();
+    const bad = {
+      v: 1, model: ["tile"], mode: {}, ec: 1, ver: "2.5", method: null, relaxed: "yes", budget: "80", strut: NaN, look: 3, bg: "constructor",
+      theme: "toString", shape: [], mod: "x", colors: { model: ["#123456"], pal: "constructor", grad: "valueOf" }, floor: "no", view: { az: "0", el: null, cm: {} },
+      content: [{ t: "constructor", f: {} }, null, 7],
+      logo: { k: {}, txt: { a: 1 }, badge: "true", lb: "9" },
+      clogo: { kind: "image", text: 5, font: "constructor", size: 9.5, margin: "1", dx: [], views: "012", img: { s: 32, b: "101" } },
+    };
+    setState(bad as never);
+    const after = getState();
+    expect({ ...after, clogo: { ...after.clogo, kind: "none" } }).toEqual(before);
+    expect(takePendingView()).toBeNull();
+  });
+  it("keeps only the fields a content type has, with the right types", () => {
+    setState({ v: 1, content: [{ t: "wifi", f: { ssid: "a", enc: "ROT13", pass: 5, hidden: "yes", extra: "x" } }, { t: "url", f: [] }, { t: "event", f: { title: "t", allday: true } }] } as never);
+    expect(getState().content).toEqual([{ t: "wifi", f: { ssid: "a" } }, { t: "url", f: {} }, { t: "event", f: { title: "t", allday: true } }]);
   });
 });
 
@@ -58,5 +83,54 @@ describe("short links (s2)", () => {
     expect(takePendingView()).toBeNull();
     setState(getState()); // settings without a view leave none pending
     expect(takePendingView()).toBeNull();
+  });
+});
+
+describe("tokens from strangers", () => {
+  const deflate = async (text: string) => {
+    const bytes = await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer();
+    return "s2." + Buffer.from(bytes).toString("base64url");
+  };
+  it("rejects malformed ones", async () => {
+    for (const tok of ["s1.", "s1.!!!", "s1.AAAA", "s1._w", "s2.", "s2.AAAA", "s2." + "eJ".repeat(9)]) await expect(decodeShare(tok), tok).rejects.toThrow();
+  });
+  it("rejects oversized ones, also when only the inflated text is large", async () => {
+    await expect(decodeShare("s1." + "A".repeat(100_000))).rejects.toThrow("too large");
+    const bomb = await deflate(JSON.stringify({ v: 1, content: [], pad: "a".repeat(20 * MAX_STATE_BYTES) }));
+    expect(bomb.length).toBeLessThan(5000);
+    await expect(decodeShare(bomb)).rejects.toThrow("too large");
+  });
+  it("opens a link written by the first version", async () => {
+    // an s1 token as shared before s2 existed, without the later fields
+    const old = "s1." + Buffer.from(JSON.stringify({ v: 1, model: "sil", mode: "2qr_wall", content: [{ t: "url", f: { url: "https://例子.tw" } }, { t: "text", f: { text: "x" } }], ec: "Q", ver: "0" })).toString("base64url");
+    setState(await decodeShare(old));
+    expect(getState()).toMatchObject({ mode: "2qr_wall", ec: "Q", content: [{ f: { url: "https://例子.tw" } }, { t: "text" }, { t: "url" }] });
+  });
+});
+
+describe("opening the address", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const visit = (hash: string) => {
+    vi.stubGlobal("location", { hash, pathname: "/", search: "", href: "http://x/" + hash });
+    vi.stubGlobal("history", { replaceState: vi.fn() });
+    return openSharedHash();
+  };
+  it("is a new design: the saved one that was open is let go", async () => {
+    useStudio.setState({ ...useStudio.getInitialState(), openDesign: "mine" });
+    useStudio.getState().setDesign({ level: "L" });
+    expect(await visit("#" + encodeState({ ...getState(), ec: undefined } as never))).toBe(true);
+    expect(useStudio.getState().openDesign).toBeNull();
+    expect(getState().ec).toBe("H");
+    expect(useStudio.getState().notice?.key).toContain("已套用");
+  });
+  it("a broken link changes nothing but says so", async () => {
+    useStudio.setState({ ...useStudio.getInitialState(), openDesign: "mine" });
+    useStudio.getState().setDesign({ level: "L" });
+    const before = getState();
+    expect(await visit("#s1.broken!")).toBe(false);
+    expect(getState()).toEqual(before);
+    expect(useStudio.getState().openDesign).toBe("mine");
+    expect(useStudio.getState().notice?.key).toContain("無法讀取");
+    expect(await visit("#panel")).toBe(false); // an ordinary anchor
   });
 });

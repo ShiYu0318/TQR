@@ -55,6 +55,15 @@ export function cancelGenerate(message: Message | null = null) {
   useStudio.getState().setBusy(false, message);
 }
 
+/** after a shared design replaced the one on screen: generate it, and use the view it came with */
+export function reopen() {
+  const { model, requestView } = useStudio.getState();
+  // the tile is ready made, so its view applies now; the sculpture is framed when its result arrives
+  const view = model === "tile" ? takePendingView() : null;
+  if (view) requestView(view.az, view.el, view.cm);
+  void generate({ ask: true });
+}
+
 /** Show a generated sculpture for `design` (the one on screen unless given) and frame it at scanning distance. */
 export function showResult(result: Result, links: string[], design = useStudio.getState().design, iso = false) {
   const { model, moduleMm, requestView, resetFound, setResult } = useStudio.getState();

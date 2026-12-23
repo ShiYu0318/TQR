@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useStudio } from "@/store";
 import { Panel, PanelIcon, buttonClass, inputClass } from "@/components/Panel";
 import {
-  currentId,
   deleteDesign,
   designStore,
   duplicateDesign,
@@ -41,7 +40,7 @@ export function DesignsPanel() {
   useT();
   const lang = useStudio((s) => s.lang);
   const [items, setItems] = useState<DesignRecord[]>([]);
-  const [current, setCurrent] = useState<string | null>(currentId);
+  const current = useStudio((s) => s.openDesign);
   const [durable, setDurable] = useState(true);
   const [note, setNote] = useState<Message | Message[] | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
@@ -49,10 +48,7 @@ export function DesignsPanel() {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const file = useRef<HTMLInputElement>(null);
 
-  const refresh = async () => {
-    setItems(await listDesigns());
-    setCurrent(currentId());
-  };
+  const refresh = async () => setItems(await listDesigns());
   useEffect(() => {
     void designStore().then((s) => setDurable(s.durable));
     void refresh();
@@ -126,7 +122,6 @@ export function DesignsPanel() {
   };
   const start = () => {
     newDesign();
-    setCurrent(null);
     setNote(msg("已開始新的設計。"));
   };
 

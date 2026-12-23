@@ -6,12 +6,13 @@ import { captureView } from "@/three/Scanner";
 import { contentTitle } from "./content";
 import { getState, setState, type SavedState } from "./share";
 import { cancelGenerate, generate, showResult } from "./actions";
+import { currentId, setCurrent } from "./current";
 import { indexedDbStore, memoryStore, type DesignRecord, type DesignStore } from "./designStore";
 
 export type { DesignRecord } from "./designStore";
+export { currentId } from "./current";
 
 const OLD_LIST = "tqr.saved"; // the plain list of earlier versions, moved over once
-const CURRENT = "tqr.current";
 
 let storeReady: Promise<DesignStore> | null = null;
 
@@ -46,23 +47,6 @@ async function moveOldList(store: DesignStore) {
 }
 
 export const newId = () => globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
-
-// ---- which record is open, so it can be updated in place
-export function currentId(): string | null {
-  try {
-    return localStorage.getItem(CURRENT);
-  } catch {
-    return null;
-  }
-}
-function setCurrent(id: string | null) {
-  try {
-    if (id) localStorage.setItem(CURRENT, id);
-    else localStorage.removeItem(CURRENT);
-  } catch {
-    /* storage unavailable */
-  }
-}
 
 /** newest first */
 export async function listDesigns(): Promise<DesignRecord[]> {
