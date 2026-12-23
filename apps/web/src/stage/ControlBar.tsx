@@ -70,7 +70,7 @@ export function ControlBar() {
   const setCamera = useStudio((s) => s.setCamera);
   const requestView = useStudio((s) => s.requestView);
   const links = useStudio((s) => s.links);
-  const mode = useStudio((s) => s.design.mode);
+  const mode = useStudio((s) => s.generatedWith?.mode);
   const result = useStudio((s) => s.result);
   const found = useStudio((s) => s.found[model]);
   const markFound = useStudio((s) => s.markFound);
@@ -174,7 +174,7 @@ export function ControlBar() {
             <div key={r} className="flex min-w-0 gap-0.75">
               {keys.map((k) => {
                 const url = linkOf(k);
-                const other = model === "sil" && result && mode !== "3qr" ? (mode === "2qr_wall" ? t("牆") : "Logo") : "-";
+                const other = model === "sil" && result && mode && mode !== "3qr" ? (mode === "2qr_wall" ? t("牆") : "Logo") : "-";
                 const text = !url ? other : keys.length > 1 ? url.replace(/^https?:\/\/[^/]+\/?/, "") || url.replace(/^https?:\/\//, "") : url.replace(/^https?:\/\//, "");
                 const now = litKeys.has(k) && !!url, seen = found.includes(k);
                 return (

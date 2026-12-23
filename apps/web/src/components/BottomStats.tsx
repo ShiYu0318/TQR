@@ -2,6 +2,7 @@ import type { Certificate, ImageCheck } from "@tqr/tri-core";
 import type { ReactNode } from "react";
 import { useStudio } from "@/store";
 import { t, useT } from "@/i18n";
+import { useStale } from "@/lib/useStale";
 import { Labelled } from "./Panel";
 
 const pct = (x: number) => (100 * x).toFixed(0) + "%";
@@ -30,6 +31,7 @@ export function BottomStats() {
   const r = useStudio((s) => s.result);
   const spec = useStudio((s) => s.generatedWith);
   const moduleMm = useStudio((s) => s.moduleMm.sil);
+  const stale = useStale();
   useT();
   if (model !== "sil" || !r || !spec)
     return (
@@ -53,7 +55,7 @@ export function BottomStats() {
     note += (note ? " " : "") + t("Logo 的白色像素擋住了部分 QR 模組。橋接方法會改用少量 Logo 像素來補，通常能讓兩個 QR 都通過保證。");
 
   return (
-    <section className="area-bottom grid grid-cols-[minmax(0,.75fr)_minmax(0,1.25fr)] gap-3 max-[900px]:grid-cols-1" aria-label={t("數字資訊與檢查結果")}>
+    <section className={`area-bottom grid grid-cols-[minmax(0,.75fr)_minmax(0,1.25fr)] gap-3 transition-opacity max-[900px]:grid-cols-1 ${stale ? "opacity-45" : ""}`} aria-label={t("數字資訊與檢查結果")}>
       <div className="grid auto-rows-fr grid-cols-2 gap-px overflow-hidden rounded-lg border border-rule bg-rule" id="stats">
         {cells.map(([v, l]) => (
           <div key={l} className="flex min-w-0 flex-col gap-0.5 bg-panel px-2.5 py-2">

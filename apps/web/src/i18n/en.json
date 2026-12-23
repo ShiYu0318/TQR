@@ -199,6 +199,8 @@
  "支架粗細": "Strut width",
  "生成": "Generate",
  "生成中…": "Generating…",
+ "重新生成": "Generate",
+ "設定已更改，尚未重新生成": "Settings changed; not generated yet",
  "已經過 {s} 秒": "{s} s elapsed",
  "取消": "Cancel",
  "已取消這次生成。": "Generation cancelled.",

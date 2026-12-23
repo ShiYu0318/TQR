@@ -7,6 +7,7 @@ import { RightColumn } from "./RightColumn";
 import { ControlBar } from "./ControlBar";
 import { BusyOverlay } from "./BusyOverlay";
 import { Hint } from "./Hint";
+import { StaleBadge } from "./StaleBadge";
 import { live, subscribeLive } from "@/three/live";
 import { scheduleScan } from "@/lib/scan";
 import { isCompact } from "@/lib/compact";
@@ -154,6 +155,7 @@ export function StageView() {
       <div ref={view} className="stage-view absolute inset-0 max-[900px]:relative max-[900px]:inset-auto max-[900px]:aspect-square max-[900px]:w-full max-[900px]:flex-none max-[900px]:scroll-mt-2">
         <Stage />
         <Hint />
+        <StaleBadge />
       </div>
       <BusyOverlay />
       <ControlBar />
