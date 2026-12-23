@@ -3,7 +3,7 @@ import { useStudio } from "@/store";
 import { Field, Labelled, Note, Panel, inputClass } from "@/components/Panel";
 import { Term } from "@/components/Info";
 import { FORMATS, download, sizeNote, type Format } from "@/lib/export";
-import { errorText } from "@/lib/export/errors";
+import { errorText } from "@/lib/export/messages";
 import { t, useT } from "@/i18n";
 
 const VIEWS = ["上方", "前方", "側面"];
@@ -80,7 +80,7 @@ export function OutputPanel() {
         inline={false}
         info={
           <>
-            <Term name="STL / OBJ">{t("整個模型合成一個實體，適合單色列印。")}</Term>
+            <Term name="STL / OBJ">{t("整個模型合成一個網格，適合單色列印。")}</Term>
             <Term name="3MF">{t("3MF 含兩個零件，可直接用雙色印表機。")}</Term>
             <Term name={t("PNG（目前畫面）")}>{t("把畫面上看到的樣子存成圖片。")}</Term>
             <Term name={t("QR 剪影（PNG、SVG）")}>{t("檢查可解碼保證時用的模組圖案，方向和畫面上看到的一樣。")}</Term>

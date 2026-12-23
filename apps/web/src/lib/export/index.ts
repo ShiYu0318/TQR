@@ -9,13 +9,14 @@ import { Notice } from "./errors";
 import { fileBase } from "./fileName";
 import { saveBlob } from "./formats";
 import { sculptureParts, tileParts, type Part } from "./mesh";
+import { meshSummary } from "./messages";
 import { silhouetteImage, silhouettePng, silhouetteSvg } from "./twoD";
 import { buildInWorker } from "./worker";
 
 export type Format = "stl" | "obj" | "3mf" | "png-view" | "png-qr" | "svg-qr";
 export const FORMATS: [Format, string][] = [
-  ["stl", "STL（單一實體）"],
-  ["obj", "OBJ（單一實體）"],
+  ["stl", "STL（整個模型）"],
+  ["obj", "OBJ（整個模型）"],
   ["3mf", "3MF（雙色零件）"],
   ["png-view", "PNG（目前畫面）"],
   ["png-qr", "PNG（QR 剪影）"],
@@ -81,11 +82,7 @@ export async function download(o: ExportOptions): Promise<string> {
     saveBlob(o.format === "svg-qr" ? new Blob([silhouetteSvg(n, S, o.border)], { type: "image/svg+xml" }) : await silhouettePng(n, S, o.border), name);
     return t("已下載 {f}。", { f: name });
   }
-  const { blob, triangles, pieces, closed } = await buildInWorker(o.format, modelParts()), name = `${base}.${o.format}`;
-  saveBlob(blob, name);
-  return (
-    t("已下載 {f}：{t} 個三角形、{p} 件，約 {kb} KB。", { f: name, t: triangles.toLocaleString(), p: pieces.join("+"), kb: Math.round(blob.size / 1024) }) +
-    " " +
-    t(closed ? "網格水密。" : "注意：網格有未封閉的邊，切片前請先修復。")
-  );
+  const file = await buildInWorker(o.format, modelParts()), name = `${base}.${o.format}`;
+  saveBlob(file.blob, name);
+  return meshSummary(name, file);
 }
