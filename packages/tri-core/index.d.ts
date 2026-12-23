@@ -45,7 +45,8 @@ export interface StrutView extends Certificate {
   finderCrossings: number;
   /** white separator modules a strut runs through */
   separatorCrossings: number;
-  /** every finder ring is untouched or crossed only by one symmetric pair; otherwise ZXing misses the code when sharp */
+  /** every finder ring is untouched or crossed only by one symmetric pair; otherwise ZXing misses the code in a
+   *  sharp image (with the pair it still misses one turned by 180 degrees) */
   findersClean: boolean;
 }
 

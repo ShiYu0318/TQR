@@ -39,10 +39,11 @@ def test_one_piece_and_clean_finders(sculpture):
 
 
 @pytest.mark.parametrize("k", [4, 5])
-def test_real_projection_decodes_when_sharp(sculpture, k):
+@pytest.mark.parametrize("turn", [0, 1, 3])           # ZXing still misses a sharp image turned by 180 degrees
+def test_real_projection_decodes_when_sharp(sculpture, k, turn):
     links, V, E, _ = sculpture
     for link, P in zip(links, project(strut_fine(V, E, k))):
-        zb, zx = decode_all(to_image(P, px_per_cell=2, pad_cells=4 * k))
+        zb, zx = decode_all(to_image(np.rot90(P, turn), px_per_cell=2, pad_cells=4 * k))
         assert link in zb and link in zx
 
 
