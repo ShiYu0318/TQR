@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStudio } from "@/store";
-import { Field, Panel, inputClass } from "@/components/Panel";
+import { Field, Note, Panel, buttonClass, inputClass } from "@/components/Panel";
 import { Info } from "@/components/Info";
 import { bitsFromImage, centerLogoOverlay, LOGO_FONTS, type CenterLogo, type CenterStyle } from "@/lib/centerLogo";
+import { loadImage } from "@/lib/loadImage";
 import { encodeContent } from "@/lib/content";
 import { qrMatrix, qrVersion } from "@/lib/qr";
 import { t, useT } from "@/i18n";
@@ -57,14 +58,23 @@ export function CenterLogoPanel() {
   const on = L.kind !== "none";
   useT();
 
-  const upload = (file: File | undefined) => {
+  const fileInput = useRef<HTMLInputElement>(null), latest = useRef(0);
+  const [picked, setPicked] = useState<{ name: string; image: CenterLogo["image"] } | null>(null);
+  const [unreadable, setUnreadable] = useState("");
+  const upload = async (file: File | undefined) => {
+    if (fileInput.current) fileInput.current.value = ""; // the same file can be picked again
     if (!file) return;
-    const img = new Image();
-    img.onload = () => {
-      set({ image: { size: 32, bits: Array.from(bitsFromImage(img, 32)) } });
-      URL.revokeObjectURL(img.src);
-    };
-    img.src = URL.createObjectURL(file);
+    const id = ++latest.current;
+    try {
+      const image = { size: 32, bits: Array.from(bitsFromImage(await loadImage(file), 32)) };
+      if (id !== latest.current) return; // another picture was picked meanwhile
+      // onto the settings as they are now: they may have changed while the picture was loading
+      setDesign({ centerLogo: { ...useStudio.getState().design.centerLogo, image } });
+      setPicked({ name: file.name, image });
+      setUnreadable("");
+    } catch {
+      if (id === latest.current) setUnreadable(file.name);
+    }
   };
 
   return (
@@ -92,7 +102,14 @@ export function CenterLogoPanel() {
       )}
       {L.kind === "image" && (
         <Field label="上傳 Logo 圖檔" htmlFor="clFile" inline={false} info={<p>{t("圖片會縮成 32×32 格，再轉成黑白格子。")}</p>}>
-          <input id="clFile" type="file" accept="image/*" className="text-xs text-muted" onChange={(e) => upload(e.target.files?.[0])} />
+          <div className="flex min-w-0 items-center gap-2">
+            <button type="button" id="clFile" className={`${buttonClass} flex-none!`} onClick={() => fileInput.current?.click()}>
+              {t("選擇圖片")}
+            </button>
+            <span className="min-w-0 truncate text-xs text-muted">{!L.image ? t("尚未選擇圖片") : picked?.image === L.image ? picked.name : t("已有圖片")}</span>
+          </div>
+          <input ref={fileInput} id="clFileInput" type="file" accept="image/*" hidden onChange={(e) => void upload(e.target.files?.[0])} />
+          <div role="status">{unreadable && <Note tone="bad">{t("無法讀取「{f}」。請改用 PNG、JPG 或 WebP 圖片。", { f: unreadable })}</Note>}</div>
         </Field>
       )}
       {on && (
