@@ -470,7 +470,7 @@
  "森林綠": "Forest green",
  "淺灰": "Light grey",
  "Blender 風格": "Blender style",
- "背光剪影固定用白色背光，掃描才讀得到；其他顯示方式和蛋格會用這個背景。": "Backlit silhouettes always use a white backlight so they scan; the other looks and the egg-crate use this backdrop.",
+ "背光剪影固定用白色背光，掃描才讀得到；改背景或陰影時會切到實物顯示。": "The backlit silhouette always has a white backlight, or it could not be scanned; changing the backdrop or shadow switches to the real look.",
  "還沒有模型": "No model yet",
  "填好各方向的內容後按「生成」": "Fill in each view, then press Generate",
  "輸出與分享": "Output and sharing",

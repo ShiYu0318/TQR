@@ -44,6 +44,9 @@ export function LookPanel() {
   const setColors = (patch: Partial<Colors>, custom = false) => setLook({ colors: { ...c, ...patch }, ...(custom ? { theme: "custom" } : {}) });
   const unconnected = method === "free";
 
+  // the backlit silhouette is always black on white: leave it, so a change of colour or surroundings shows at once
+  const visible = sil && look.look === "sil" ? { look: "real" as Look } : {};
+
   const applyTheme = (name: string) => {
     const th = THEMES[name];
     if (!th) return setLook({ theme: "custom" });
@@ -51,8 +54,7 @@ export function LookPanel() {
       theme: name,
       shape: (th.shape as Shape) ?? "cube",
       colors: { ...c, model: th.model, finder: th.finder, dark: th.dark, light: th.light },
-      // a quick style is about colour: show it, not the black backlit silhouette
-      ...(sil && look.look === "sil" ? { look: "real" as Look } : {}),
+      ...visible,
     });
   };
   const gradStops = c.gradient === "custom" ? [c.gradA, c.gradB] : (GRADIENTS[c.gradient] ?? GRADIENTS.ocean);
@@ -102,15 +104,15 @@ export function LookPanel() {
           />
         </div>
       )}
-      <Field label="背景" htmlFor="bgSel" info={<p>{t("背光剪影固定用白色背光，掃描才讀得到；其他顯示方式和蛋格會用這個背景。")}</p>}>
-        <select id="bgSel" className={inputClass} value={look.backdrop} onChange={(e) => setLook({ backdrop: e.target.value })}>
+      <Field label="背景" htmlFor="bgSel" info={<p>{t("背光剪影固定用白色背光，掃描才讀得到；改背景或陰影時會切到實物顯示。")}</p>}>
+        <select id="bgSel" className={inputClass} value={look.backdrop} onChange={(e) => setLook({ backdrop: e.target.value, ...visible })}>
           {Object.keys(BACKDROPS).map((k) => (
             <option key={k} value={k}>{t(BACKDROP_NAMES[k])}</option>
           ))}
         </select>
       </Field>
       <label className="flex cursor-pointer items-start gap-2 text-[12.5px]">
-        <input type="checkbox" className="mt-0.5 accent-accent" checked={look.floor} onChange={(e) => setLook({ floor: e.target.checked })} />
+        <input type="checkbox" className="mt-0.5 accent-accent" checked={look.floor} onChange={(e) => setLook({ floor: e.target.checked, ...visible })} />
         {t("底盤陰影")}
       </label>
       {sil && (
