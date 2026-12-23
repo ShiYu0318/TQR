@@ -798,7 +798,7 @@ def center_overlay(n, size, pixels, dx=0, dy=0):
 
 
 def build_views(links, mode="3qr", level="H", budget_frac=0.5, logo_kind="heart", logo_budget=0.1,
-                version=None, masks=(None, None, None), allow_func=(), rots=(0, 0, 0), version_boost=0):
+                version=None, masks=(None, None, None), allow_func=(), rots=(0, 0, 0), version_boost=0, logo_text="NCU"):
     qrs = links[:3] if mode == "3qr" else links[:2]
     mats = [make_qr(l, level, version)[:2] for l in qrs]
     v = min(40, max(m[1] for m in mats) + version_boost)
@@ -809,5 +809,5 @@ def build_views(links, mode="3qr", level="H", budget_frac=0.5, logo_kind="heart"
     if mode == "2qr_wall":
         views.append(View("wall", np.ones((n, n), bool)))
     elif mode == "2qr_logo":
-        views.append(View("logo", logo(logo_kind, n), logo_budget=logo_budget))
+        views.append(View("logo", logo(logo_kind, n, logo_text), logo_budget=logo_budget))
     return views
