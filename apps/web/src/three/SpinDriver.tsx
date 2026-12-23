@@ -3,6 +3,9 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { useStudio } from "@/store";
 import { live } from "./live";
+import { viewDirection } from "./CameraRig";
+import { currentStops } from "@/lib/clip";
+import { tourAt } from "@/lib/tour";
 
 const D = THREE.MathUtils.degToRad, Y = new THREE.Vector3(0, 1, 0);
 
@@ -10,6 +13,7 @@ const D = THREE.MathUtils.degToRad, Y = new THREE.Vector3(0, 1, 0);
  * Auto rotation; every mode runs until pressed again or the view is dragged.
  * v: vertical turns through top and bottom (the tile swings over its top to the far side and back, never under the table).
  * h: horizontal turns. free: a tumble along a vertical great circle that slowly turns, so every face comes round.
+ * tour: faces each code in turn and waits there, as in an exported animation.
  * The orbit controls are paused meanwhile (they would clamp the camera at the poles).
  */
 export function SpinDriver() {
@@ -35,6 +39,16 @@ export function SpinDriver() {
     if (!spin) return;
     invalidate(); // the canvas draws on demand: keep asking while spinning
     const s = state.current, speed = useStudio.getState().camera.spinSpeed, tile = model === "tile";
+    if (spin === "tour") {
+      const stops = currentStops(), { clip, camera: view } = useStudio.getState();
+      s.t += Math.min(0.1, delta);
+      if (!stops.length) return;
+      const p = tourAt(stops, clip, s.t);
+      camera.position.copy(viewDirection(p.azimuth, p.elevation, dir.current)).multiplyScalar(view.distanceCm * 10);
+      camera.up.copy(Y);
+      camera.lookAt(0, 0, 0);
+      return;
+    }
     s.t += speed * Math.min(0.1, delta);
     let az = s.az, th: number;
     if (spin === "h") th = s.el, (az += s.t);

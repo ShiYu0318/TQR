@@ -7,6 +7,7 @@ import { LookPanel } from "@/panels/LookPanel";
 import { CenterLogoPanel } from "@/panels/CenterLogoPanel";
 import { TileContentPanel } from "@/panels/TileContentPanel";
 import { OutputPanel } from "@/panels/OutputPanel";
+import { SocialPanel } from "@/panels/SocialPanel";
 import { CheckPanel } from "@/panels/CheckPanel";
 import { PrintPanel } from "@/panels/PrintPanel";
 import { SharePanel } from "@/panels/SharePanel";
@@ -57,6 +58,7 @@ export function RightSidebar() {
       <DesignsPanel />
       <PrintPanel />
       <OutputPanel />
+      <SocialPanel />
       <CheckPanel />
       <SharePanel />
     </aside>

@@ -18,6 +18,9 @@ function scanWorker() {
 /** every QR code in a picture that is not of the 3D view (a camera frame, a photo); the picture is handed over */
 export const readPicture = (image: ImageData, tries: [number, number][]) => scanWorker().read(Comlink.transfer(image, [image.data.buffer]), tries);
 
+/** the QR code in one frame of an animation, or null; the picture is handed over */
+export const readShot = (image: ImageData) => scanWorker().scan(Comlink.transfer(image, [image.data.buffer]), false);
+
 /** why nothing of this model decodes here */
 function hint(): ScanHint {
   const { model, camera, generatedWith, result, moduleMm } = useStudio.getState();

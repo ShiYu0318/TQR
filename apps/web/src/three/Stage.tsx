@@ -12,6 +12,7 @@ import { Tile, tileFootprint } from "./Tile";
 import { publishLive } from "./live";
 import { SpinDriver } from "./SpinDriver";
 import { Scanner } from "./Scanner";
+import { Film } from "./Film";
 import { useT } from "@/i18n";
 
 /** hands the camera to the overlays every frame (see live.ts) */
@@ -94,6 +95,7 @@ export function Stage() {
       <CameraRig size={size} minPolar={0.001} maxPolar={tile ? Math.PI / 2 - 0.02 : Math.PI - 0.001} />
       <SpinDriver />
       <Scanner backlitForScan={model === "sil" && look.look !== "sil"} modules={tile ? tileModel.n : shown.n} />
+      <Film size={size} />
       <LiveCamera />
       <RedrawOnChange />
     </Canvas>
