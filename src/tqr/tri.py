@@ -208,7 +208,7 @@ def solve_bridge(views, max_add=6, verbose=False):
     while True:
         it += 1
         dark = project(M)
-        unc_maps = [r & ~d & ~(v.accepted if v.kind == "qr" else False) for v, r, d in zip(views, req, dark)]
+        unc_maps = [r & ~d & ~v.accepted for v, r, d in zip(views, req, dark)]
         unc = np.concatenate([u.ravel() for u in unc_maps]).astype(float)
         if unc.sum() == 0:
             break

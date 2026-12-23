@@ -130,23 +130,6 @@ def validate(data="https://s.gd/aaa1", level="H", version=None):
     return False, v, None
 
 
-if __name__ == "__main__":
-    import random, string
-    rng = random.Random(0)
-    fails = 0
-    for i in range(60):
-        L = rng.choice([8, 16, 24, 40, 60, 90, 140])
-        s = "https://" + "".join(rng.choice(string.ascii_letters + string.digits) for _ in range(L))
-        lev = rng.choice("LMQH")
-        ok, v, m = validate(s, lev)
-        fails += not ok
-    print("placement-map validation on 60 random symbols (versions/levels mixed): failures =", fails)
-    for v in (1, 2, 3, 5, 7, 10):
-        S = structure(v, "H")
-        print(f"v{v}-H n={S['n']} blocks={len(S['cap'])} ec/block={S['nec']} correctable/block={list(S['cap'])} "
-              f"func={int(S['func'].sum())} remainder={int((S['cw']==-2).sum())}")
-
-
 def function_classes(version):
     """Label map of function modules: 0 data, 1 finder (7x7, incl. its inner white ring), 2 separator,
        3 timing, 4 alignment, 5 format/version info, 6 dark module."""
@@ -170,3 +153,24 @@ def function_classes(version):
     L[n - 8, 8] = 6
     assert ((L > 0) == function_mask(version)).all()
     return L
+
+
+def main():
+    """Self-test: the placement map must reproduce random symbols bit for bit. Returns the exit code."""
+    import random, string
+    rng = random.Random(0)
+    fails = 0
+    for i in range(60):
+        L = rng.choice([8, 16, 24, 40, 60, 90, 140])
+        s = "https://" + "".join(rng.choice(string.ascii_letters + string.digits) for _ in range(L))
+        fails += not validate(s, rng.choice("LMQH"))[0]
+    print("placement-map validation on 60 random symbols (versions/levels mixed): failures =", fails)
+    for v in (1, 2, 3, 5, 7, 10):
+        S = structure(v, "H")
+        print(f"v{v}-H n={S['n']} blocks={len(S['cap'])} ec/block={S['nec']} correctable/block={S['cap'].tolist()} "
+              f"func={int(S['func'].sum())} remainder={int((S['cw']==-2).sum())}")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
