@@ -261,8 +261,8 @@ def meshes(tile, module_mm=5.0, base_mm=1.25, floor_mm=0.42):
     return out
 
 
-def make(links, module_mm=5.0, prefix="sevenview_tile"):
-    """Command-line entry: build, check every design view in simulation, write the two STLs."""
+def make(links, module_mm=5.0, prefix="sevenview_tile", force=False):
+    """Command-line entry: build, check every design view in simulation, write the two STLs if all of them read."""
     tile = build(links)
     maps, ok = height_map(tile), True
     for link, az, el in zip(links, (0,) + AZIMUTHS, (90,) + (45,) * 6):
@@ -270,6 +270,8 @@ def make(links, module_mm=5.0, prefix="sevenview_tile"):
         good = ({t for t, _ in zx} | set(zb)) == {link}
         ok &= good
         print("top" if el == 90 else f"side {az:3d} deg", "OK" if good else "FAILED")
+    if not (ok or force):
+        return False
     for name, mesh in meshes(tile, module_mm).items():
         mesh.export(f"{prefix}_{name}.stl")
         print(f"wrote {prefix}_{name}.stl")

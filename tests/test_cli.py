@@ -64,7 +64,8 @@ def test_make_sculpture_without_zbar(tmp_path):
     assert d["zbar"] is None and d["zxing"] == [True] * 3 and "libzbar0" in r.stderr
 
 
-@pytest.mark.parametrize("args,message", [(["a", "b", "c", "d"], "exactly 5 links"), (["a", "b", "c", "d", "e", "f"], "exactly 5 links")])
+@pytest.mark.parametrize("args,message", [(["a", "b", "c", "d"], "exactly 5 links"), (["a", "b", "c", "d", "e", "f"], "exactly 5 links"),
+                                          (["--hex", "a", "b", "c", "d", "e"], "exactly 7 links")])
 def test_make_tile_rejects(args, message, capsys):
     with pytest.raises(SystemExit) as e:
         tile.main(args)
