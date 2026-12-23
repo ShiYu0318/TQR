@@ -18,7 +18,7 @@ Connectivity modes
 """
 import numpy as np
 from scipy import ndimage, sparse
-from scipy.sparse.csgraph import dijkstra, minimum_spanning_tree
+from scipy.sparse.csgraph import dijkstra
 from .qrstruct import structure, certificate, make_qr
 
 S6 = ndimage.generate_binary_structure(3, 1)
@@ -78,6 +78,8 @@ class View:
         self.keep_light = np.rot90(self.keep_light, k)
         for a in ("func", "cw", "fclass", "benign", "accepted"):
             setattr(self, a, np.rot90(getattr(self, a), k))
+        if self.S is not None:                       # the certificate reads the maps from S; S itself may be shared
+            self.S = {**self.S, "func": self.func, "cw": self.cw}
         return self
 
     def state(self, dark):
@@ -95,25 +97,33 @@ class View:
             return {"flips": int((dark & ~self.T).sum())}
         return {}
 
-    def pixel_cost(self, dark, st, eps_cw=0.05):
-        """Cost of darkening each pixel now (0 if already dark or target black)."""
+    def over_budget(self, st):
+        """Blocks (or, for a logo, the one flip count) that a state has pushed past the budget."""
+        if self.kind == "qr":
+            return st["blk_bad"] > self.budget
+        return np.array([self.kind == "logo" and st["flips"] > self.logo_budget])
+
+    def pixel_cost(self, dark, st, tight):
+        """Cost of darkening each pixel now, in thousandths of a codeword error (0 if already dark or target black).
+        Whole numbers keep path lengths exact. `tight` marks blocks that may take no further codeword."""
         n = self.T.shape[0]
         free = dark | self.T
         if self.kind == "wall":
             return np.zeros((n, n))
         if self.kind == "logo":
-            c = 1.0 if st["flips"] < self.logo_budget else INF
+            c = 1000.0 if st["flips"] < self.logo_budget and not tight[0] else INF
             return np.where(free, 0.0, c)
         cost = np.full((n, n), INF)
         data = self.cw >= 0
         cwv = np.where(data, self.cw, 0)
         b = self.S["blk"][cwv]
-        room = st["blk_bad"][b] < self.budget[b]
+        room = (st["blk_bad"][b] < self.budget[b]) & ~tight[b]
         already = st["bad"][cwv]
-        dc = np.where(already, eps_cw, np.where(room, 1.0 + st["blk_bad"][b] / np.maximum(self.budget[b], 1), INF))
+        spend = 1000 + np.floor(1000 * st["blk_bad"][b] / np.maximum(self.budget[b], 1) + 0.5)
+        dc = np.where(already, 50, np.where(room, spend, INF))
         cost = np.where(data, dc, cost)
         cost = np.where(self.cw == -2, 0.0, cost)          # remainder bits carry nothing
-        cost = np.where(self.func, np.where(self.benign, self.func_cost, INF), cost)
+        cost = np.where(self.func, np.where(self.benign, 1000 * self.func_cost, INF), cost)
         cost = np.where(self.keep_light, INF, cost)      # never deface the overlay
         return np.where(free, 0.0, cost)
 
@@ -157,33 +167,44 @@ def grid_edges(n):
 
 
 # ----------------------------------------------------------------------------- method: bridge (new)
-def solve_bridge(views, max_add=6, eps=1e-3, verbose=False):
+def solve_bridge(views, max_add=6, verbose=False):
     """Grow a solid from module cubes only. Feasible cubes (no new error) are free; any other cube is a bridge whose
     cost is the error it adds (QR: codeword errors against a per-block budget, repeats on the same ray/codeword free;
-    logo: flipped pixels). Function modules are forbidden unless marked benign. When nothing else is reachable
+    logo: flipped pixels). Function modules are forbidden unless marked benign. A path is priced from the state before
+    it, so it is checked again once laid and taken back if it overran a budget. When nothing else is reachable
     (sealed pocket) a new piece is seeded. Returns the cube set and stats; pieces > 1 means sealed pockets remain."""
     n = views[0].T.shape[0]
     N3 = n ** 3
     Vf = feasible_set(views)
     lab, K = ndimage.label(Vf, structure=S6)
+    flat = lab.ravel()
     req = required(views)
     xs, ys, zs = np.nonzero(Vf)
     comp = lab[xs, ys, zs] - 1
     pix = np.stack([xs * n + ys, n * n + xs * n + zs, 2 * n * n + ys * n + zs], 1)
     C = sparse.csr_matrix((np.ones(3 * len(comp)), (np.repeat(comp, 3), pix.ravel())), shape=(K, 3 * n * n))
     C.sum_duplicates(); C.data[:] = 1
-    # orphans: required pixels whose ray holds no feasible cube -> accept as data error if possible
+    # orphans: required pixels whose ray holds no feasible cube -> accept as data error while the budget allows
     orphans = 0
     cover = project(Vf)
     for v, r, d in zip(views, req, cover):
         miss = r & ~d
-        if v.kind == "qr":
-            v.accepted |= miss & (v.cw >= 0)
         orphans += int(miss.sum())
-    cover = [c.copy() for c in cover]
+        if v.kind == "qr":
+            st = v.state(np.zeros((n, n), bool))
+            for p in zip(*np.nonzero(miss & (v.cw >= 0))):
+                k = v.cw[p]; blk = v.S["blk"][k]
+                if st["bad"][k] or st["blk_bad"][blk] < v.budget[blk]:
+                    v.accepted[p] = True
+                    st["blk_bad"][blk] += not st["bad"][k]; st["bad"][k] = True
     src, dst = grid_edges(n)
+    stride = (-n * n, -n, -1, 1, n, n * n)               # neighbours in index order
     M = np.zeros((n, n, n), bool)
-    bridges, seeds, it = 0, 0, 0
+    Mf = M.ravel()                                       # a view: writing to it writes M
+    inM = np.zeros(K, bool)
+    bridges, seeds, it, rejected = 0, 0, 0, 0
+    no_tight = [np.zeros(len(v.S["cap"]) if v.kind == "qr" else 1, bool) for v in views]
+    tight = [t.copy() for t in no_tight]
     while True:
         it += 1
         dark = project(M)
@@ -192,21 +213,18 @@ def solve_bridge(views, max_add=6, eps=1e-3, verbose=False):
         if unc.sum() == 0:
             break
         gain = C @ unc
-        inM = ndimage.maximum(M, lab, index=np.arange(1, K + 1)).astype(bool) if M.any() else np.zeros(K, bool)
         options = []
         if M.any():
-            sts = [v.state(d) for v, d in zip(views, dark)]
-            costs = [v.pixel_cost(d, s) for v, d, s in zip(views, dark, sts)]
+            costs = [v.pixel_cost(d, v.state(d), t) for v, d, t in zip(views, dark, tight)]
             cc = cell_cost(costs).ravel()
-            cc[M.ravel()] = 0.0
-            w = np.where(cc[dst] >= INF, INF, cc[dst] + eps)
+            cc[Mf] = 0.0
+            w = np.where(cc[dst] >= INF, INF, cc[dst] + 1)
             G = sparse.csr_matrix((w, (src, dst)), shape=(N3, N3))
-            dist, pred, _ = dijkstra(G, directed=True, indices=np.flatnonzero(M.ravel()),
-                                     return_predecessors=True, min_only=True)
+            dist = dijkstra(G, directed=True, indices=np.flatnonzero(Mf), min_only=True)
             dist3 = dist.reshape(n, n, n)
             reach = ndimage.minimum(dist3, lab, index=np.arange(1, K + 1))
             cand = np.flatnonzero((gain > 0) & ~inM & (reach < INF / 10))
-            options = sorted((reach[k] / gain[k], k) for k in cand)
+            options = [(reach[k] / gain[k], k) for k in cand]
             # orphan pixels (no feasible cube on the ray): reach the cheapest cell on the ray
             for vi, um in enumerate(unc_maps):
                 for p in np.argwhere(um & ~cover[vi]):
@@ -218,11 +236,12 @@ def solve_bridge(views, max_add=6, eps=1e-3, verbose=False):
             options.sort(key=lambda t: t[0])
         if not options:
             # sealed pocket (or first step): seed the most useful unreached component as a new piece
-            k = int(np.argmax(np.where(inM, -1, gain)))
-            if gain[k] <= 0:
+            k = int(np.argmax(np.where(inM, -1, gain))) if K else -1
+            if k < 0 or inM[k] or gain[k] <= 0:
                 break
-            M |= (lab == k + 1)
+            Mf[flat == k + 1] = True; inM[k] = True
             seeds += 1
+            tight = [t.copy() for t in no_tight]
             continue
         first = options[0][0]
         n_added = 0
@@ -232,91 +251,217 @@ def solve_bridge(views, max_add=6, eps=1e-3, verbose=False):
             if isinstance(k, tuple):
                 ti = int(np.ravel_multi_index(k[1], (n, n, n)))
             else:
-                cells = np.argwhere(lab == k + 1)
-                dd = dist3[cells[:, 0], cells[:, 1], cells[:, 2]]
-                ti = int(np.ravel_multi_index(tuple(cells[np.argmin(dd)]), (n, n, n)))
+                cells = np.flatnonzero(flat == k + 1)
+                ti = int(cells[np.argmin(dist[cells])])
             path = []
-            Mf = M.ravel()
-            while ti >= 0 and not Mf[ti]:
-                path.append(ti); ti = int(pred[ti])
-            if n_added:   # stale-cost guard
-                dark = project(M)
-                sts = [v.state(d) for v, d in zip(views, dark)]
-                costs = [v.pixel_cost(d, s) for v, d, s in zip(views, dark, sts)]
-                ok = True
-                for i in path:
-                    x, y, z = np.unravel_index(i, (n, n, n))
-                    if costs[0][x, y] + costs[1][x, z] + costs[2][y, z] >= INF:
-                        ok = False; break
-                if not ok:
-                    continue
-            bridges += sum(1 for i in path if not Vf.ravel()[i])
+            at = ti                                      # walk back over exact distances, lowest index first
+            while dist[at] > 0:
+                path.append(at)
+                q = np.unravel_index(at, (n, n, n))
+                for s, (ax, end) in zip(stride, ((0, 0), (1, 0), (2, 0), (2, n - 1), (1, n - 1), (0, n - 1))):
+                    if q[ax] != end and dist[at + s] + cc[at] + 1 == dist[at]:
+                        at += s
+                        break
+            path = [i for i in path if not Mf[i]]
             Mf[path] = True
-            M = Mf.reshape(n, n, n)
+            over = [v.over_budget(v.state(d)) for v, d in zip(views, project(M))]
+            if any(o.any() for o in over):
+                Mf[path] = False
+                rejected += 1
+                tight = [t | o for t, o in zip(tight, over)]
+                continue
+            bridges += sum(1 for i in path if not Vf.ravel()[i])
             if not isinstance(k, tuple):
-                M |= (lab == k + 1)
+                Mf[flat == k + 1] = True; inM[k] = True
             n_added += 1
-        if n_added == 0:
-            k = options[0][1]
-            if isinstance(k, tuple):
-                break
-            M |= (lab == k + 1); seeds += 1
+        if n_added:                                      # otherwise search again without the blocks that ran over
+            tight = [t.copy() for t in no_tight]
     pieces, share = components(M)
     if verbose:
-        print(f"  bridge: cubes={int(M.sum())} bridges={bridges} pieces={pieces} (main {share:.1%}) seeds={seeds} iters={it} orphans={orphans}")
-    return M, {"bridges": bridges, "pieces": pieces, "main_share": share, "seeds": seeds, "orphans": orphans}
+        print(f"  bridge: cubes={int(M.sum())} bridges={bridges} pieces={pieces} (main {share:.1%}) seeds={seeds} iters={it} orphans={orphans} rejected={rejected}")
+    return M, {"bridges": bridges, "pieces": pieces, "main_share": share, "seeds": seeds, "orphans": orphans, "rejected": rejected}
 
 
-def connect_pieces(V, views, k=5.0):
-    """Mehlhorn Steiner tree on the module-corner lattice joining all pieces of V with thin struts."""
+# Strut edge weights, integers so that every path length is exact and Python and JavaScript agree. A strut along a
+# lattice edge is a line in two views and a dot in the third; what it costs depends on the module it falls on.
+W_INSIDE, W_STEP, W_DOT, W_LINE = 1, 500, 10_000, 50_000
+W_SEP_DOT, W_SEP_LINE, W_RING_DOT, W_RING_LINE = 100_000, 1_000_000, 10_000_000, 100_000_000
+AXES = ((0, 1), (0, 2), (1, 2))          # voxel axes (row, column) of each view
+STEP = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+
+
+def finder_corners(v):
+    """Top-left module of each 7x7 finder of a QR view, in the view's current orientation."""
+    n = v.T.shape[0]
+    return [(r, c) for r in (0, n - 7) for c in (0, n - 7) if v.fclass[r, c] == 1]
+
+
+def ring_gates(v, side):
+    """The only places where struts may cross the white ring of each finder: two lines flush with the two edges of the
+    dark core, on its first-row side (side 0) or first-column side (side 1). Anything inside the ring has to cross it
+    to be held at all, and ZXing copes with this symmetric pair far more often than with a single line.
+    Returns [(row, col)] of the crossed modules; the crossing runs along image axis `side`."""
+    out = []
+    for r0, c0 in finder_corners(v):
+        out += [(r0 + 1, c0 + 2), (r0 + 1, c0 + 5)] if side == 0 else [(r0 + 2, c0 + 1), (r0 + 5, c0 + 1)]
+    return out
+
+
+def strut_pixel_costs(v, side):
+    """(line cost along rows axis, line cost along columns axis, dot cost, extra cost of a line's far end)"""
+    n = v.T.shape[0]
+    white = np.zeros((n, n), bool) if v.kind == "wall" else ~v.T
+    dot = np.where(white, W_DOT, 0)
+    line = [np.where(white, W_LINE, 0) for _ in range(2)]
+    if v.kind != "qr":
+        return line[0], line[1], dot, np.zeros((n, n), int)
+    ring, sep = white & (v.fclass == 1), white & (v.fclass == 2)
+    far = np.where(ring, W_RING_DOT, np.where(sep, W_SEP_DOT, 0))
+    dot = np.where(ring | sep, far, dot)
+    for d in range(2):
+        line[d] = np.where(ring, W_RING_LINE, np.where(sep, W_SEP_LINE, line[d]))
+        # one cheap way over each separator: in line with the timing pattern, between two dark modules
+        tim, fin = v.fclass == 3, v.fclass == 1
+        a, b = np.roll(tim, 1, d) & np.roll(fin, -1, d), np.roll(tim, -1, d) & np.roll(fin, 1, d)
+        gate = sep & (a | b)
+        line[d][gate] = W_LINE; far[gate] = 0
+    for r, c in ring_gates(v, side):
+        line[side][r, c] = 0                     # both lines are always built, so using them again costs nothing
+        dot[r, c] = far[r, c] = 0
+        r2, c2 = (r + 1, c) if side == 0 else (r, c + 1)
+        dot[r2, c2] = far[r2, c2] = 0
+    return line[0], line[1], dot, far
+
+
+def _strut_tree(V, views, lab, K, sides):
+    """Steiner tree (Mehlhorn) on the module-corner lattice for one choice of ring sides. Returns (cost, edges)."""
     n = V.shape[0]
+    n2, N3 = n * n, n ** 3
+    stride = (n2, n, 1)
+    lines, dots = np.zeros((3, n, n, n), np.int64), np.zeros((3, n, n, n), np.int64)
+    costs = [strut_pixel_costs(v, s) for v, s in zip(views, sides)]
+    for vi, (l0, l1, dot, far) in enumerate(costs):
+        a0, a1 = AXES[vi]
+        other = 3 - a0 - a1
+        ex = lambda A: np.expand_dims(A, other)
+        end0 = np.zeros_like(far); end0[:-1] = far[1:]
+        end1 = np.zeros_like(far); end1[:, :-1] = far[:, 1:]
+        lines[a0] += ex(l0 + end0); lines[a1] += ex(l1 + end1); dots[other] += ex(dot)
+    W = lines + dots + W_STEP                    # W[ax][x, y, z]: edge from corner (x, y, z) one step along ax
+    for ax in range(3):
+        lo, hi = [slice(None)] * 3, [slice(None)] * 3
+        lo[ax], hi[ax] = slice(0, n - 1), slice(1, n)
+        W[ax][tuple(lo)][V[tuple(lo)] & V[tuple(hi)]] = W_INSIDE
+    # the two lines over each ring, each at the depth where it is cheapest and its ends touch material
+    forced = []
+    for vi, (v, side) in enumerate(zip(views, sides)):
+        if v.kind != "qr":
+            continue
+        a0, a1 = AXES[vi]
+        other = 3 - a0 - a1
+        ax = (a0, a1)[side]
+        for r, c in ring_gates(v, side):
+            best = None
+            for d in range(n):
+                p = [0, 0, 0]; p[a0], p[a1], p[other] = r, c, d
+                q = list(p); q[ax] += 1
+                cost = int(W[ax][tuple(p)]) + W_LINE * ((not _touches(V, p)) + (not _touches(V, q)))
+                if best is None or cost < best[0]:
+                    best = (cost, p)
+            p = best[1]
+            forced.append((int(np.dot(p, stride)), ax))
+    src, dst, w = [], [], []
+    ids = np.arange(N3).reshape(n, n, n)
+    for ax in range(3):
+        sl = [slice(None)] * 3; sl[ax] = slice(0, n - 1)
+        u = ids[tuple(sl)].ravel()
+        src.append(u); dst.append(u + stride[ax]); w.append(W[ax][tuple(sl)].ravel())
+    a, b, w = np.concatenate(src), np.concatenate(dst), np.concatenate(w)
+    # terminals: the first cell of each piece and both ends of each forced line
+    flat = lab.ravel()
+    first = np.unique(flat, return_index=True)
+    label_of = {int(i): int(k) for k, i in zip(*first) if k}
+    parent = list(range(K + 1 + 2 * len(forced)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]; i = parent[i]
+        return i
+
+    nxt = K + 1
+    for u, ax in forced:
+        ends = []
+        for t in (u, u + stride[ax]):
+            if t not in label_of:
+                label_of[t] = nxt; nxt += 1
+            if flat[t]:
+                parent[find(label_of[t])] = find(int(flat[t]))
+            ends.append(label_of[t])
+        parent[find(ends[0])] = find(ends[1])
+    terms = np.array(sorted(label_of))
+    G = sparse.csr_matrix((np.concatenate([w, w]).astype(float), (np.concatenate([a, b]), np.concatenate([b, a]))), shape=(N3, N3))
+    dist = dijkstra(G, directed=True, indices=terms, min_only=True)
+    # predecessor: the lowest-index neighbour on a shortest path, so ties do not depend on the implementation
+    pred = np.full(N3, N3)
+    m = dist[a] + w == dist[b]; np.minimum.at(pred, b[m], a[m])
+    m = dist[b] + w == dist[a]; np.minimum.at(pred, a[m], b[m])
+    root = np.where(pred == N3, np.arange(N3), pred)
+    while True:
+        up = root[root]
+        if (up == root).all():
+            break
+        root = up
+    own = np.zeros(N3, int)
+    own[terms] = [label_of[int(t)] for t in terms]
+    own = own[root]
+    cross = np.flatnonzero(own[a] != own[b])
+    la, lb = own[a[cross]], own[b[cross]]
+    lo, hi = np.minimum(la, lb), np.maximum(la, lb)
+    cw = dist[a[cross]] + w[cross] + dist[b[cross]]
+    order = np.lexsort((b[cross], a[cross], cw, hi, lo))
+    keep = np.r_[True, (np.diff(lo[order]) != 0) | (np.diff(hi[order]) != 0)]
+    order = order[keep]
+    order = order[np.lexsort((hi[order], lo[order], cw[order]))]
+    edges = {(u, u + stride[ax]) for u, ax in forced}
+    for j in order:
+        ra, rb = find(int(lo[j])), find(int(hi[j]))
+        if ra == rb:
+            continue
+        parent[ra] = rb
+        u, v = int(a[cross[j]]), int(b[cross[j]])
+        edges.add((u, v))
+        for s in (u, v):
+            while pred[s] < N3:
+                t = int(pred[s]); edges.add((min(s, t), max(s, t))); s = t
+    inside = V.ravel()
+    edges = sorted(e for e in edges if not (inside[e[0]] and inside[e[1]]))
+    axis_of = {n2: 0, n: 1, 1: 2}
+    total = sum(int(W[axis_of[v - u]].ravel()[u]) for u, v in edges)
+    return total, edges
+
+
+def _touches(V, p):
+    """Does a strut end at module corner p share a face with a cube? It sits in cell p, against its three low faces."""
+    p = tuple(p)
+    return bool(V[p]) or any(p[ax] > 0 and V[tuple(np.subtract(p, STEP[ax]))] for ax in range(3))
+
+
+def connect_pieces(V, views):
+    """Join all pieces of V with thin struts on the module-corner lattice. Struts keep off the white modules of finders
+    and separators, except for two lines over each finder ring (see ring_gates) and one over a separator, because
+    whatever sits inside a finder cannot be reached any other way. If one side
+    of the rings still leaves a crossing elsewhere, the other side is tried and the cheaper tree wins. Returns struts as (cell a, cell b) rows, a < b face-adjacent."""
     lab, K = ndimage.label(V, structure=S6)
     if K <= 1:
         return np.zeros((0, 2), int)
-    wZ, wY, wX = [(~v.T).astype(float) if v.kind != "wall" else np.zeros_like(v.T, float) for v in views]
-    idx = np.arange(n ** 3).reshape(n, n, n)
-    X, Y, Z = np.meshgrid(np.arange(n), np.arange(n), np.arange(n), indexing="ij")
-    A, B, W = [], [], []
-    for ax in range(3):
-        sl = [slice(None)] * 3; sl[ax] = slice(0, n - 1); sl = tuple(sl)
-        a = idx[sl].ravel(); x, y, z = X[sl].ravel(), Y[sl].ravel(), Z[sl].ravel()
-        if ax == 0:   w = k * wZ[x, y] + k * wY[x, z] + wX[y, z]
-        elif ax == 1: w = k * wZ[x, y] + wY[x, z] + k * wX[y, z]
-        else:         w = wZ[x, y] + k * wY[x, z] + k * wX[y, z]
-        A.append(a); B.append(a + (n * n if ax == 0 else (n if ax == 1 else 1))); W.append(w + 0.05)
-    a, b, w = np.concatenate(A), np.concatenate(B), np.concatenate(W)
-    # corners inside a piece are free to join
-    inside = V.ravel()
-    w = np.where(inside[a] & inside[b] & (lab.ravel()[a] == lab.ravel()[b]), 1e-6, w)
-    N3 = n ** 3
-    G = sparse.csr_matrix((np.concatenate([w, w]), (np.concatenate([a, b]), np.concatenate([b, a]))), shape=(N3, N3))
-    terms = np.array([int(idx[tuple(np.argwhere(lab == c + 1)[0])]) for c in range(K)])
-    dist, pred, srcs = dijkstra(G, directed=False, indices=terms, return_predecessors=True, min_only=True)
-    tid = {int(t): i for i, t in enumerate(terms)}
-    su, sv = srcs[a], srcs[b]
-    cross = (su != sv) & (su >= 0) & (sv >= 0)
-    cwt = dist[a][cross] + w[cross] + dist[b][cross]
-    pa = np.array([tid[int(s)] for s in su[cross]]); pb = np.array([tid[int(s)] for s in sv[cross]])
-    lo, hi = np.minimum(pa, pb), np.maximum(pa, pb)
-    key = lo * K + hi
-    order = np.lexsort((cwt, key))
-    first = np.r_[True, key[order][1:] != key[order][:-1]]
-    sel = order[first]
-    T = sparse.csr_matrix((cwt[sel], (lo[sel], hi[sel])), shape=(K, K))
-    mst = minimum_spanning_tree(T).tocoo()
-    look = {(int(p), int(q)): j for j, p, q in zip(sel, lo[sel], hi[sel])}
-    crossidx = np.flatnonzero(cross)
-    edges = set()
-    for p, q in zip(mst.row, mst.col):
-        j = crossidx[look[(int(min(p, q)), int(max(p, q)))]]
-        u, v = int(a[j]), int(b[j])
-        edges.add((min(u, v), max(u, v)))
-        for s in (u, v):
-            while pred[s] >= 0:
-                t = int(pred[s]); edges.add((min(s, t), max(s, t))); s = t
-    # drop strut edges whose both ends sit inside the same piece (they add nothing)
-    out = [(u, v) for u, v in edges if not (inside[u] and inside[v] and lab.ravel()[u] == lab.ravel()[v])]
-    return np.array(sorted(out)) if out else np.zeros((0, 2), int)
+    best = None
+    for side in (1, 0):                              # side 1 suits the usual unmirrored reading in more rotations
+        t = _strut_tree(V, views, lab, K, (side,) * 3)
+        if best is None or t[0] < best[0]:
+            best = t
+        if best[0] < W_RING_DOT:
+            break
+    return np.array(best[1]) if best[1] else np.zeros((0, 2), int)
 
 
 # ----------------------------------------------------------------------------- method: free (min cubes)
@@ -431,14 +576,23 @@ def solve_free_milp(views, use_budget=True, time_limit=120, lam=2.0):
 
 
 # ----------------------------------------------------------------------------- method: strut
-def prune_keep_coverage(V, views, seed=0):
+def mulberry32(a):
+    """The random generator of tri_core.js, so that both prune cubes in the same order."""
+    U = 0xFFFFFFFF
+    while True:
+        a = (a + 0x6D2B79F5) & U
+        t = ((a ^ a >> 15) * (1 | a)) & U
+        t = ((t + ((t ^ t >> 7) * (61 | t) & U)) & U) ^ t
+        yield (t ^ t >> 14) / 4294967296
+
+
+def prune_keep_coverage(V, views, seed=1):
     V = V.copy()
-    n = V.shape[0]
     cnt = project_counts(V)
     lab, K = ndimage.label(V, structure=S6)
     sizes = ndimage.sum(V, lab, range(1, K + 1))
     cells = np.argwhere(V)
-    order = np.lexsort((np.random.default_rng(seed).random(len(cells)), sizes[lab[V] - 1]))
+    order = np.lexsort((np.fromiter(mulberry32(seed), float, len(cells)), sizes[lab[V] - 1]))
     for i in order:
         x, y, z = cells[i]
         if cnt[0][x, y] > 1 and cnt[1][x, z] > 1 and cnt[2][y, z] > 1:
@@ -510,6 +664,74 @@ def evaluate_views(V, views):
         else:
             out.append({"ok": bool(d.all()), "missing": int((~d).sum())})
     return out
+
+
+def strut_cells(V, E):
+    """Struts as (start cell, end cell, axis) with cells as (x, y, z)."""
+    n = V.shape[0]
+    for u, v in E:
+        a, b = (tuple(int(i) for i in np.unravel_index(int(c), (n, n, n))) for c in (u, v))
+        yield a, b, next(ax for ax in range(3) if a[ax] != b[ax])
+
+
+def strut_views(V, E, views, width=0.2):
+    """What each QR view shows once the struts are drawn, `width` being their share of a module. A module reads dark if
+    its centre or more than half of it is covered. Returns one dict per view (None for a wall or a logo): the
+    certificate of that image, plus
+      finder_crossings     white finder modules a strut runs through
+      separator_crossings  white separator modules a strut runs through
+      finders_clean        every finder ring is untouched or crossed only by one pair from ring_gates. Otherwise ZXing
+                           does not find the code in a sharp image; ZBar does not mind."""
+    n = V.shape[0]
+    run, dot = np.zeros((3, 2, n, n), bool), np.zeros((3, n, n), bool)
+    for a, b, ax in strut_cells(V, E):
+        for vi, pair in enumerate(AXES):
+            p, q = tuple(a[i] for i in pair), tuple(b[i] for i in pair)
+            dot[vi][p] = dot[vi][q] = True
+            if ax in pair:
+                run[vi][pair.index(ax)][p] = True
+    out = []
+    for vi, (v, d) in enumerate(zip(views, project(V))):
+        if v.kind != "qr":
+            out.append(None); continue
+        both = run[vi][0] & run[vi][1]
+        shown = d | (both & (2 * width - width ** 2 > 0.5)) | (dot[vi] & (width > 0.5))
+        lines = run[vi] & ~v.T & ~d
+        ring = lines & (v.fclass == 1)
+        pairs = [ring_gates(v, side) for side in (0, 1)]
+        clean = True
+        for i, (r0, c0) in enumerate(finder_corners(v)):
+            here = {(side, r0 + int(r), c0 + int(c)) for side, r, c in np.argwhere(ring[:, r0:r0 + 7, c0:c0 + 7])}
+            clean &= not here or any(here == {(side, *g) for g in pairs[side][2 * i:2 * i + 2]} for side in (0, 1))
+        c = certificate(shown, v.Tqr, v.S)
+        c.update(finder_crossings=int(ring.any(0).sum()), finders_clean=bool(clean),
+                 separator_crossings=int((lines & (v.fclass == 2)).any(0).sum()))
+        out.append(c)
+    return out
+
+
+def printed_pieces(V, E):
+    """Face-connected pieces of the finished model, struts included: the count of strut_fine(V, E, k) for any k >= 2,
+    without building it. A strut touches the cube it runs in and the cubes against its low sides."""
+    n = V.shape[0]
+    lab, K = ndimage.label(V, structure=S6)
+    parent = {i: i for i in range(1, K + 1)}
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]; i = parent[i]
+        return i
+
+    for a, b, ax in strut_cells(V, E):
+        me = ("corner", b)
+        parent.setdefault(me, me)
+        for p in (a, b):
+            parent.setdefault(("corner", p), ("corner", p))
+            parent[find(("corner", p))] = find(me)
+            for q in (p, *(tuple(np.subtract(p, s)) for s in STEP)):
+                if min(q) >= 0 and lab[q]:
+                    parent[find(int(lab[q]))] = find(me)
+    return len({find(i) for i in parent})
 
 
 def components(V):

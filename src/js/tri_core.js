@@ -140,23 +140,33 @@ var TRI = (function () {
     return {};
   }
 
-  function pixelCost(v, dark, st) {
+  // blocks (or, for a logo, the one flip count) that a state has pushed past the budget; null if none
+  function overBudget(v, st) {
+    var over = null, b;
+    if (v.kind === "logo" && st.flips > v.logoBudget) over = [1];
+    if (v.kind === "qr") for (b = 0; b < v.budget.length; b++) if (st.blkBad[b] > v.budget[b]) { over = over || new Uint8Array(v.budget.length); over[b] = 1; }
+    return over;
+  }
+
+  // Cost of darkening each pixel now, in thousandths of a codeword error. Whole numbers keep path lengths exact.
+  // tight marks blocks that may take no further codeword.
+  function pixelCost(v, dark, st, tight) {
     var n2 = dark.length, out = new Float64Array(n2), i;
     if (v.kind === "wall") return out;
     if (v.kind === "logo") {
-      var c = st.flips < v.logoBudget ? 1.0 : INF;
+      var c = st.flips < v.logoBudget && !tight[0] ? 1000 : INF;
       for (i = 0; i < n2; i++) out[i] = (dark[i] || v.T[i]) ? 0 : c;
       return out;
     }
     for (i = 0; i < n2; i++) {
       if (dark[i] || v.T[i]) { out[i] = 0; continue; }
       if (v.keepLight && v.keepLight[i]) { out[i] = INF; continue; }   // never deface the overlay
-      if (v.func[i]) { out[i] = v.benign[i] ? v.funcCost : INF; continue; }
+      if (v.func[i]) { out[i] = v.benign[i] ? 1000 * v.funcCost : INF; continue; }
       var k = v.cw[i];
       if (k === -2) { out[i] = 0; continue; }
       var b = v.S.blk[k];
-      if (st.bad[k]) out[i] = 0.05;
-      else if (st.blkBad[b] < v.budget[b]) out[i] = 1.0 + st.blkBad[b] / Math.max(v.budget[b], 1);
+      if (st.bad[k]) out[i] = 50;
+      else if (st.blkBad[b] < v.budget[b] && !tight[b]) out[i] = 1000 + Math.floor(1000 * st.blkBad[b] / Math.max(v.budget[b], 1) + 0.5);
       else out[i] = INF;
     }
     return out;
@@ -231,9 +241,9 @@ var TRI = (function () {
     return topv;
   };
 
-  // node-weighted multi-source Dijkstra on the n^3 grid (entering cell c costs cost(c)+eps)
-  function dijkstraCells(n, sources, costFn, eps) {
-    var N3 = n * n * n, dist = new Float64Array(N3).fill(Infinity), pred = new Int32Array(N3).fill(-1), done = new Uint8Array(N3);
+  // node-weighted multi-source Dijkstra on the n^3 grid (entering cell c costs costFn(c) + 1)
+  function dijkstraCells(n, sources, costFn) {
+    var N3 = n * n * n, dist = new Float64Array(N3).fill(Infinity), done = new Uint8Array(N3);
     var h = new Heap(1 << 16), i;
     for (i = 0; i < sources.length; i++) { dist[sources[i]] = 0; h.push(0, sources[i]); }
     while (h.n) {
@@ -245,17 +255,33 @@ var TRI = (function () {
       for (var q = 0; q < 6; q++) {
         var v = nb[q]; if (v < 0 || done[v]) continue;
         var c = costFn(v); if (c >= INF) continue;
-        var nd = du + c + eps;
-        if (nd < dist[v]) { dist[v] = nd; pred[v] = u; h.push(nd, v); }
+        var nd = du + c + 1;
+        if (nd < dist[v]) { dist[v] = nd; h.push(nd, v); }
       }
     }
-    return {dist: dist, pred: pred};
+    return dist;
+  }
+
+  // cells from `at` back to a source over exact distances, lowest index first, so ties do not depend on the search order
+  function walkBack(n, dist, costFn, at) {
+    var path = [], n2 = n * n;
+    while (dist[at] > 0) {
+      path.push(at);
+      var z = at % n, y = ((at / n) | 0) % n, x = (at / n2) | 0, want = dist[at] - costFn(at) - 1;
+      if (x > 0 && dist[at - n2] === want) at -= n2;
+      else if (y > 0 && dist[at - n] === want) at -= n;
+      else if (z > 0 && dist[at - 1] === want) at -= 1;
+      else if (z < n - 1 && dist[at + 1] === want) at += 1;
+      else if (y < n - 1 && dist[at + n] === want) at += n;
+      else at += n2;
+    }
+    return path;
   }
 
   // ------------------------------------------------------------ method: bridge (new)
   function solveBridge(views, n, opts) {
     opts = opts || {};
-    var maxAdd = opts.maxAdd || 6, eps = 1e-3, N3 = n * n * n, n2 = n * n, i, k, vi;
+    var maxAdd = opts.maxAdd || 6, N3 = n * n * n, n2 = n * n, i, k, vi;
     var Vf = feasibleSet(views, n), L = label(Vf, n), lab = L.lab, K = L.K;
     var req = views.map(required);
     // per-component unique pixel lists (global pixel id = vi*n2 + p)
@@ -275,17 +301,26 @@ var TRI = (function () {
         for (var q = 0; q < 3; q++) if (mark[ids[q]] !== k) { mark[ids[q]] = k; compPix[k].push(ids[q]); }
       }
     }
-    // orphans
+    // orphans: required pixels whose ray holds no feasible cube -> accept as data error while the budget allows
     var cover = project(Vf, n), orphans = 0;
-    for (vi = 0; vi < 3; vi++) for (i = 0; i < n2; i++) if (req[vi][i] && !cover[vi][i]) {
-      orphans++;
-      if (views[vi].kind === "qr" && views[vi].cw[i] >= 0) views[vi].accepted[i] = 1;
+    for (vi = 0; vi < 3; vi++) {
+      var ov = views[vi], ost = viewState(ov, new Uint8Array(n2));
+      for (i = 0; i < n2; i++) {
+        if (!req[vi][i] || cover[vi][i]) continue;
+        orphans++;
+        if (ov.kind !== "qr" || ov.cw[i] < 0) continue;
+        var ok = ov.cw[i], obl = ov.S.blk[ok];
+        if (!ost.bad[ok] && ost.blkBad[obl] >= ov.budget[obl]) continue;
+        ov.accepted[i] = 1;
+        if (!ost.bad[ok]) { ost.bad[ok] = 1; ost.blkBad[obl]++; }
+      }
     }
-    var M = new Uint8Array(N3), inM = new Uint8Array(K + 1), bridges = 0, seeds = 0, it = 0;
+    var M = new Uint8Array(N3), inM = new Uint8Array(K + 1), bridges = 0, seeds = 0, rejected = 0, it = 0, tight;
+    function clearTight() { tight = views.map(function (v) { return new Uint8Array(v.kind === "qr" ? v.budget.length : 1); }); }
+    clearTight();
     function addComp(k2) { var l = compCells[k2]; for (var j = 0; j < l.length; j++) M[l[j]] = 1; inM[k2] = 1; }
     while (true) {
       it++;
-      if (it > 5000) break;
       var dark = project(M, n);
       var unc = new Uint8Array(3 * n2), nunc = 0;
       for (vi = 0; vi < 3; vi++) for (i = 0; i < n2; i++) {
@@ -298,16 +333,17 @@ var TRI = (function () {
       var anyM = false; for (i = 0; i < N3; i++) if (M[i]) { anyM = true; break; }
       if (anyM) {
         var sts = views.map(function (v, j) { return viewState(v, dark[j]); });
-        var costs = views.map(function (v, j) { return pixelCost(v, dark[j], sts[j]); });
+        var costs = views.map(function (v, j) { return pixelCost(v, dark[j], sts[j], tight[j]); });
+        var M0 = M.slice();                              // the state the distances belong to
         var costFn = function (cell) {
-          if (M[cell]) return 0;
+          if (M0[cell]) return 0;
           var z2 = cell % n, y2 = ((cell / n) | 0) % n, x2 = (cell / n2) | 0;
           return costs[0][x2 * n + y2] + costs[1][x2 * n + z2] + costs[2][y2 * n + z2];
         };
         var srcs = []; for (i = 0; i < N3; i++) if (M[i]) srcs.push(i);
-        D = dijkstraCells(n, srcs, costFn, eps);
+        D = dijkstraCells(n, srcs, costFn);
         var reach = new Float64Array(K + 1).fill(Infinity), best = new Int32Array(K + 1).fill(-1);
-        for (i = 0; i < N3; i++) { var l2 = lab[i]; if (l2 && D.dist[i] < reach[l2]) { reach[l2] = D.dist[i]; best[l2] = i; } }
+        for (i = 0; i < N3; i++) { var l2 = lab[i]; if (l2 && D[i] < reach[l2]) { reach[l2] = D[i]; best[l2] = i; } }
         for (k = 1; k <= K; k++) if (!inM[k] && gain[k] > 0 && reach[k] < INF / 10) options.push({s: reach[k] / gain[k], comp: k, cell: best[k]});
         // orphan pixels: cheapest reachable cell on their ray
         for (vi = 0; vi < 3; vi++) for (i = 0; i < n2; i++) {
@@ -315,7 +351,7 @@ var TRI = (function () {
           var a = (i / n) | 0, b = i % n, bestD = Infinity, bestC = -1;
           for (var t = 0; t < n; t++) {
             var cell = vi === 0 ? (a * n + b) * n + t : (vi === 1 ? (a * n + t) * n + b : (t * n + a) * n + b);
-            if (D.dist[cell] < bestD) { bestD = D.dist[cell]; bestC = cell; }
+            if (D[cell] < bestD) { bestD = D[cell]; bestC = cell; }
           }
           if (bestC >= 0 && bestD < INF / 10) options.push({s: bestD, comp: 0, cell: bestC});
         }
@@ -325,104 +361,251 @@ var TRI = (function () {
         var bk = -1, bg = 0;
         for (k = 1; k <= K; k++) if (!inM[k] && gain[k] > bg) { bg = gain[k]; bk = k; }
         if (bk < 0) break;
-        addComp(bk); seeds++; continue;
+        addComp(bk); seeds++; clearTight(); continue;
       }
       var first = options[0].s, added = 0;
       for (var oi = 0; oi < options.length; oi++) {
         var o = options[oi];
         if (added >= maxAdd || o.s > 2.5 * first + 1e-9) break;
-        var path = [], ti = o.cell;
-        while (ti >= 0 && !M[ti]) { path.push(ti); ti = D.pred[ti]; }
-        if (added) {   // stale-cost guard
-          var dk = project(M, n), st2 = views.map(function (v, j) { return viewState(v, dk[j]); });
-          var cs2 = views.map(function (v, j) { return pixelCost(v, dk[j], st2[j]); }), okp = true;
-          for (var pi = 0; pi < path.length; pi++) {
-            var ce = path[pi], z3 = ce % n, y3 = ((ce / n) | 0) % n, x3 = (ce / n2) | 0;
-            if (cs2[0][x3 * n + y3] + cs2[1][x3 * n + z3] + cs2[2][y3 * n + z3] >= INF) { okp = false; break; }
-          }
-          if (!okp) continue;
+        var path = walkBack(n, D, costFn, o.cell).filter(function (c2) { return !M[c2]; });
+        for (var pj = 0; pj < path.length; pj++) M[path[pj]] = 1;
+        // a path is priced from the state before it: check again, and take it back if it overran a budget
+        var dk = project(M, n), over = views.map(function (v, j) { return overBudget(v, viewState(v, dk[j])); });
+        if (over[0] || over[1] || over[2]) {
+          for (pj = 0; pj < path.length; pj++) M[path[pj]] = 0;
+          rejected++;
+          over.forEach(function (ob, j) { if (ob) for (var t2 = 0; t2 < ob.length; t2++) if (ob[t2]) tight[j][t2] = 1; });
+          continue;
         }
-        for (var pj = 0; pj < path.length; pj++) { if (!Vf[path[pj]]) bridges++; M[path[pj]] = 1; }
+        for (pj = 0; pj < path.length; pj++) if (!Vf[path[pj]]) bridges++;
         if (o.comp) addComp(o.comp);
         added++;
       }
-      if (!added) {
-        if (!options[0].comp) break;
-        addComp(options[0].comp); seeds++;
-      }
+      if (added) clearTight();                         // otherwise search again without the blocks that ran over
     }
     var comp = components(M, n);
     var Bmask = new Uint8Array(N3); for (i = 0; i < N3; i++) if (M[i] && !Vf[i]) Bmask[i] = 1;
-    return {V: M, bridgeMask: Bmask, bridges: bridges, pieces: comp.pieces, mainShare: comp.mainShare, seeds: seeds, orphans: orphans};
+    return {V: M, bridgeMask: Bmask, bridges: bridges, pieces: comp.pieces, mainShare: comp.mainShare, seeds: seeds, orphans: orphans, rejected: rejected};
   }
 
   // ------------------------------------------------------------ struts (Mehlhorn Steiner tree on module-corner lattice)
-  function connectPieces(V, views, n, kw) {
-    kw = kw || 5.0;
-    var N3 = n * n * n, n2 = n * n, L = label(V, n), lab = L.lab, K = L.K, i;
-    if (K <= 1) return [];
-    var w = views.map(function (v) { var a = new Float64Array(n2); if (v.kind !== "wall") for (i = 0; i < n2; i++) a[i] = v.T[i] ? 0 : 1; return a; });
-    function edgeW(u, ax) {
-      var z = u % n, y = ((u / n) | 0) % n, x = (u / n2) | 0, vv = u + (ax === 0 ? n2 : (ax === 1 ? n : 1));
-      if (V[u] && V[vv] && lab[u] === lab[vv]) return 1e-6;
-      if (ax === 0) return kw * w[0][x * n + y] + kw * w[1][x * n + z] + w[2][y * n + z] + 0.05;
-      if (ax === 1) return kw * w[0][x * n + y] + w[1][x * n + z] + kw * w[2][y * n + z] + 0.05;
-      return w[0][x * n + y] + kw * w[1][x * n + z] + kw * w[2][y * n + z] + 0.05;
-    }
-    // terminals: first cell of each piece
-    var term = new Int32Array(K + 1).fill(-1);
-    for (i = 0; i < N3; i++) if (lab[i] && term[lab[i]] < 0) term[lab[i]] = i;
-    var dist = new Float64Array(N3).fill(Infinity), pred = new Int32Array(N3).fill(-1), src = new Int32Array(N3).fill(-1), done = new Uint8Array(N3);
-    var h = new Heap(1 << 16);
-    for (var k = 1; k <= K; k++) { dist[term[k]] = 0; src[term[k]] = k; h.push(0, term[k]); }
-    while (h.n) {
-      var u = h.pop(), du = h.lastKey;
-      if (done[u] || du > dist[u]) continue;
-      done[u] = 1;
-      var z = u % n, y = ((u / n) | 0) % n, x = (u / n2) | 0;
-      var nbs = [];
-      if (x < n - 1) nbs.push([u + n2, edgeW(u, 0)]); if (x > 0) nbs.push([u - n2, edgeW(u - n2, 0)]);
-      if (y < n - 1) nbs.push([u + n, edgeW(u, 1)]); if (y > 0) nbs.push([u - n, edgeW(u - n, 1)]);
-      if (z < n - 1) nbs.push([u + 1, edgeW(u, 2)]); if (z > 0) nbs.push([u - 1, edgeW(u - 1, 2)]);
-      for (var q = 0; q < nbs.length; q++) {
-        var v = nbs[q][0], nd = du + nbs[q][1];
-        if (!done[v] && nd < dist[v]) { dist[v] = nd; pred[v] = u; src[v] = src[u]; h.push(nd, v); }
-      }
-    }
-    // best crossing edge per pair of Voronoi regions
-    var bestPair = new Map();
-    for (u = 0; u < N3; u++) {
-      z = u % n; y = ((u / n) | 0) % n; x = (u / n2) | 0;
-      var outs = [];
-      if (x < n - 1) outs.push([u + n2, 0]); if (y < n - 1) outs.push([u + n, 1]); if (z < n - 1) outs.push([u + 1, 2]);
-      for (q = 0; q < outs.length; q++) {
-        var vv = outs[q][0];
-        if (src[u] < 0 || src[vv] < 0 || src[u] === src[vv]) continue;
-        var we = edgeW(u, outs[q][1]), cost = dist[u] + we + dist[vv];
-        var a = Math.min(src[u], src[vv]), b = Math.max(src[u], src[vv]), key = a * (K + 1) + b;
-        var cur = bestPair.get(key);
-        if (!cur || cost < cur[0]) bestPair.set(key, [cost, a, b, u, vv]);
-      }
-    }
-    var cand = Array.from(bestPair.values()).sort(function (p, q2) { return p[0] - q2[0]; });
-    var parent = new Int32Array(K + 1); for (k = 0; k <= K; k++) parent[k] = k;
-    function find(a) { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; }
-    var edges = new Set();
-    function addEdge(p, q2) { var lo = Math.min(p, q2), hi = Math.max(p, q2); edges.add(lo * N3 + hi); }
-    for (i = 0; i < cand.length; i++) {
-      var e = cand[i], ra = find(e[1]), rb = find(e[2]);
-      if (ra === rb) continue;
-      parent[ra] = rb;
-      addEdge(e[3], e[4]);
-      [e[3], e[4]].forEach(function (s) { while (pred[s] >= 0) { addEdge(s, pred[s]); s = pred[s]; } });
-    }
+  // Edge weights, integers so that every path length is exact and Python and JavaScript agree. A strut along a lattice
+  // edge is a line in two views and a dot in the third; what it costs depends on the module it falls on.
+  var W_INSIDE = 1, W_STEP = 500, W_DOT = 1e4, W_LINE = 5e4, W_SEP_DOT = 1e5, W_SEP_LINE = 1e6, W_RING_DOT = 1e7, W_RING_LINE = 1e8;
+  var AXES = [[0, 1], [0, 2], [1, 2]];          // voxel axes (row, column) of each view
+
+  // top-left module of each 7x7 finder of a QR view, in the view's current orientation
+  function finderCorners(v) {
+    var n = v.n, out = [];
+    [0, n - 7].forEach(function (r) { [0, n - 7].forEach(function (c) { if (v.fclass[r * n + c] === 1) out.push([r, c]); }); });
+    return out;
+  }
+
+  // The only places where struts may cross the white ring of each finder: two lines flush with the two edges of the dark
+  // core, on its first-row side (side 0) or first-column side (side 1). Anything inside the ring has to cross it to be
+  // held at all, and ZXing copes with this symmetric pair far more often than with a single line.
+  function ringGates(v, side) {
     var out = [];
-    edges.forEach(function (key) {
-      var p = Math.floor(key / N3), q2 = key - p * N3;
-      if (V[p] && V[q2] && lab[p] === lab[q2]) return;
-      out.push([p, q2]);
+    finderCorners(v).forEach(function (f) {
+      if (side === 0) out.push([f[0] + 1, f[1] + 2], [f[0] + 1, f[1] + 5]);
+      else out.push([f[0] + 2, f[1] + 1], [f[0] + 5, f[1] + 1]);
     });
     return out;
+  }
+
+  // line cost along each image axis, dot cost, extra cost of a line's far end
+  function strutPixelCosts(v, side) {
+    var n = v.n, n2 = n * n, line = [new Int32Array(n2), new Int32Array(n2)], dot = new Int32Array(n2), far = new Int32Array(n2), i, d;
+    if (v.kind === "wall") return {line: line, dot: dot, far: far};
+    var cls = function (r, c) { return r < 0 || c < 0 || r >= n || c >= n ? 0 : v.fclass[r * n + c]; };
+    for (i = 0; i < n2; i++) {
+      if (v.T[i]) continue;
+      var f = v.kind === "qr" ? v.fclass[i] : 0, r = (i / n) | 0, c = i % n;
+      far[i] = f === 1 ? W_RING_DOT : f === 2 ? W_SEP_DOT : 0;
+      dot[i] = far[i] || W_DOT;
+      line[0][i] = line[1][i] = f === 1 ? W_RING_LINE : f === 2 ? W_SEP_LINE : W_LINE;
+      // one cheap way over each separator: in line with the timing pattern, between two dark modules
+      if (f === 2) for (d = 0; d < 2; d++) {
+        var a = d ? cls(r, c - 1) : cls(r - 1, c), b = d ? cls(r, c + 1) : cls(r + 1, c);
+        if ((a === 3 && b === 1) || (a === 1 && b === 3)) { line[d][i] = W_LINE; far[i] = 0; }
+      }
+    }
+    if (v.kind === "qr") ringGates(v, side).forEach(function (g) {
+      var p = g[0] * n + g[1], q = p + (side === 0 ? n : 1);
+      line[side][p] = 0;                       // both lines are always built, so using them again costs nothing
+      dot[p] = far[p] = dot[q] = far[q] = 0;
+    });
+    return {line: line, dot: dot, far: far};
+  }
+
+  // Does a strut end at module corner (x, y, z) share a face with a cube? It sits in that cell, against its low faces.
+  function touches(V, n, u) {
+    var z = u % n, y = ((u / n) | 0) % n, x = (u / (n * n)) | 0;
+    return !!(V[u] || (x > 0 && V[u - n * n]) || (y > 0 && V[u - n]) || (z > 0 && V[u - 1]));
+  }
+
+  function unionFind(size) {
+    var parent = new Int32Array(size); for (var k = 0; k < size; k++) parent[k] = k;
+    function find(a) { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; }
+    return {find: find, union: function (a, b) { var ra = find(a), rb = find(b); if (ra === rb) return false; parent[ra] = rb; return true; }};
+  }
+
+  // Steiner tree for one choice of ring side; {cost, edges}
+  function strutTree(V, views, n, L, side) {
+    var n2 = n * n, N3 = n2 * n, lab = L.lab, K = L.K, stride = [n2, n, 1], i, k, ax, vi, u, v;
+    var W = stride.map(function () { return new Int32Array(N3); });      // W[ax][u]: edge from corner u one step along ax
+    views.forEach(function (vw, vi2) {
+      var c = strutPixelCosts(vw, side), a0 = AXES[vi2][0], a1 = AXES[vi2][1], other = 3 - a0 - a1;
+      for (var r = 0; r < n; r++) for (var q = 0; q < n; q++) {
+        var p = r * n + q, l0 = c.line[0][p] + (r < n - 1 ? c.far[p + n] : 0), l1 = c.line[1][p] + (q < n - 1 ? c.far[p + 1] : 0), dt = c.dot[p];
+        for (var d = 0, at = r * stride[a0] + q * stride[a1]; d < n; d++, at += stride[other]) { W[a0][at] += l0; W[a1][at] += l1; W[other][at] += dt; }
+      }
+    });
+    function coord(c, a) { return a === 0 ? (c / n2) | 0 : a === 1 ? ((c / n) | 0) % n : c % n; }
+    for (ax = 0; ax < 3; ax++) for (u = 0; u < N3; u++) {
+      if (V[u] && coord(u, ax) < n - 1 && V[u + stride[ax]]) W[ax][u] = W_INSIDE; else W[ax][u] += W_STEP;
+    }
+    // the two lines over each ring, each at the depth where it is cheapest and its ends touch material
+    var forced = [];
+    for (vi = 0; vi < 3; vi++) {
+      if (views[vi].kind !== "qr") continue;
+      var a0 = AXES[vi][0], a1 = AXES[vi][1], other = 3 - a0 - a1;
+      ax = AXES[vi][side];
+      ringGates(views[vi], side).forEach(function (g) {
+        var best = Infinity, bu = -1;
+        for (var d = 0; d < n; d++) {
+          var u2 = g[0] * stride[a0] + g[1] * stride[a1] + d * stride[other];
+          var c = W[ax][u2] + W_LINE * ((touches(V, n, u2) ? 0 : 1) + (touches(V, n, u2 + stride[ax]) ? 0 : 1));
+          if (c < best) { best = c; bu = u2; }
+        }
+        forced.push([bu, bu + stride[ax]]);
+      });
+    }
+    // terminals: the first cell of each piece and both ends of each forced line
+    var labelOf = new Map(), uf = unionFind(K + 1 + 2 * forced.length), nxt = K + 1, seen = new Uint8Array(K + 1);
+    for (i = 0; i < N3; i++) if (lab[i] && !seen[lab[i]]) { seen[lab[i]] = 1; labelOf.set(i, lab[i]); }
+    forced.forEach(function (e) {
+      e.forEach(function (t) {
+        if (!labelOf.has(t)) labelOf.set(t, nxt++);
+        if (lab[t]) uf.union(labelOf.get(t), lab[t]);
+      });
+      uf.union(labelOf.get(e[0]), labelOf.get(e[1]));
+    });
+    var dist = new Float64Array(N3).fill(Infinity), done = new Uint8Array(N3), order = new Int32Array(N3), no = 0, h = new Heap(1 << 16);
+    labelOf.forEach(function (_, t) { dist[t] = 0; h.push(0, t); });
+    while (h.n) {
+      u = h.pop(); if (done[u] || h.lastKey > dist[u]) continue;
+      done[u] = 1; order[no++] = u;
+      for (ax = 0; ax < 3; ax++) {
+        var cu = coord(u, ax), st = stride[ax], nd;
+        if (cu < n - 1) { nd = dist[u] + W[ax][u]; if (nd < dist[u + st]) { dist[u + st] = nd; h.push(nd, u + st); } }
+        if (cu > 0) { nd = dist[u] + W[ax][u - st]; if (nd < dist[u - st]) { dist[u - st] = nd; h.push(nd, u - st); } }
+      }
+    }
+    // predecessor: the lowest-index neighbour on a shortest path, so ties do not depend on the search order
+    var pred = new Int32Array(N3).fill(-1), own = new Int32Array(N3);
+    for (i = 0; i < no; i++) {
+      u = order[i];
+      if (dist[u] === 0) { own[u] = labelOf.get(u); continue; }
+      var pb = -1;
+      for (ax = 0; ax < 3 && pb < 0; ax++) if (coord(u, ax) > 0 && dist[u - stride[ax]] + W[ax][u - stride[ax]] === dist[u]) pb = u - stride[ax];
+      for (ax = 2; ax >= 0 && pb < 0; ax--) if (coord(u, ax) < n - 1 && dist[u + stride[ax]] + W[ax][u] === dist[u]) pb = u + stride[ax];
+      pred[u] = pb; own[u] = own[pb];
+    }
+    // best crossing edge per pair of regions, then the cheapest tree over the regions
+    var bestPair = new Map(), KK = K + 1 + 2 * forced.length;
+    for (u = 0; u < N3; u++) for (ax = 2; ax >= 0; ax--) {
+      if (coord(u, ax) === n - 1) continue;
+      v = u + stride[ax];
+      if (own[u] === own[v]) continue;
+      var cost = dist[u] + W[ax][u] + dist[v], lo = Math.min(own[u], own[v]), hi = Math.max(own[u], own[v]), key = lo * KK + hi, cur = bestPair.get(key);
+      if (!cur || cost < cur[0]) bestPair.set(key, [cost, lo, hi, u, v]);
+    }
+    var cand = Array.from(bestPair.values()).sort(function (p, q2) { return p[0] - q2[0] || p[1] - q2[1] || p[2] - q2[2]; });
+    var edges = new Set();
+    function addEdge(p, q2) { edges.add(Math.min(p, q2) * N3 + Math.max(p, q2)); }
+    forced.forEach(function (e) { addEdge(e[0], e[1]); });
+    cand.forEach(function (e) {
+      if (!uf.union(e[1], e[2])) return;
+      addEdge(e[3], e[4]);
+      [e[3], e[4]].forEach(function (s) { while (pred[s] >= 0) { addEdge(s, pred[s]); s = pred[s]; } });
+    });
+    var out = [], total = 0;
+    Array.from(edges).sort(function (p, q2) { return p - q2; }).forEach(function (key2) {
+      var p = Math.floor(key2 / N3), q2 = key2 - p * N3;
+      if (V[p] && V[q2]) return;
+      out.push([p, q2]); total += W[stride.indexOf(q2 - p)][p];
+    });
+    return {cost: total, edges: out};
+  }
+
+  // Join all pieces of V with thin struts. Struts keep off the white modules of finders and separators, except for two
+  // lines over each finder ring (see ringGates) and one over a separator, because whatever sits inside a finder cannot
+  // be reached any other way. If one side of the rings still leaves a crossing elsewhere, the other side is tried.
+  function connectPieces(V, views, n) {
+    var L = label(V, n), best = null;
+    if (L.K <= 1) return [];
+    for (var side = 1; side >= 0; side--) {              // side 1 suits the usual unmirrored reading in more rotations
+      var t = strutTree(V, views, n, L, side);
+      if (!best || t.cost < best.cost) best = t;
+      if (best.cost < W_RING_DOT) break;
+    }
+    return best.edges;
+  }
+
+  // What each QR view shows once the struts are drawn, width being their share of a module (null for a wall or a logo).
+  // A module reads dark if its centre or more than half of it is covered.
+  function strutViews(V, E, views, n, width) {
+    var n2 = n * n, w = width == null ? 0.2 : width, P = project(V, n);
+    var run = AXES.map(function () { return [new Uint8Array(n2), new Uint8Array(n2)]; }), dot = AXES.map(function () { return new Uint8Array(n2); });
+    E.forEach(function (e) {
+      var ax = [n2, n, 1].indexOf(e[1] - e[0]), a = [(e[0] / n2) | 0, ((e[0] / n) | 0) % n, e[0] % n], b = a.slice();
+      b[ax]++;
+      AXES.forEach(function (pr, vi) {
+        var p = a[pr[0]] * n + a[pr[1]];
+        dot[vi][p] = dot[vi][b[pr[0]] * n + b[pr[1]]] = 1;
+        if (pr.indexOf(ax) >= 0) run[vi][pr.indexOf(ax)][p] = 1;
+      });
+    });
+    return views.map(function (v, vi) {
+      if (v.kind !== "qr") return null;
+      var shown = P[vi].slice(), ring = 0, sep = 0, i;
+      for (i = 0; i < n2; i++) {
+        var l0 = run[vi][0][i], l1 = run[vi][1][i];
+        if ((l0 && l1 && 2 * w - w * w > 0.5) || (dot[vi][i] && w > 0.5)) shown[i] = 1;
+        if ((l0 || l1) && !v.T[i] && !P[vi][i]) { if (v.fclass[i] === 1) ring++; if (v.fclass[i] === 2) sep++; }
+      }
+      var pairs = [ringGates(v, 0), ringGates(v, 1)];
+      var clean = finderCorners(v).every(function (f, fi) {
+        var here = [];
+        for (var d = 0; d < 2; d++) for (var r = f[0]; r < f[0] + 7; r++) for (var c = f[1]; c < f[1] + 7; c++) {
+          var p = r * n + c;
+          if (run[vi][d][p] && !v.T[p] && !P[vi][p]) here.push(d * n2 + p);
+        }
+        return !here.length || pairs.some(function (g, d) {
+          return here.length === 2 && here[0] === d * n2 + g[2 * fi][0] * n + g[2 * fi][1] && here[1] === d * n2 + g[2 * fi + 1][0] * n + g[2 * fi + 1][1];
+        });
+      });
+      var cert = certificate(shown, v.Tqr, v.S);
+      cert.finderCrossings = ring; cert.separatorCrossings = sep; cert.findersClean = clean;
+      return cert;
+    });
+  }
+
+  // Face-connected pieces of the finished model, struts included. A strut touches the cube it runs in and the cubes
+  // against its low sides.
+  function printedPieces(V, E, n) {
+    var L = label(V, n), id = new Map(), n2 = n * n, uf = unionFind(L.K + 1 + 2 * E.length), roots = new Set();
+    function corner(p) { if (!id.has(p)) id.set(p, L.K + 1 + id.size); return id.get(p); }
+    E.forEach(function (e) {
+      e.forEach(function (p) {
+        var me = corner(p), z = p % n, y = ((p / n) | 0) % n, x = (p / n2) | 0;
+        uf.union(me, corner(e[1]));
+        [p, x > 0 ? p - n2 : -1, y > 0 ? p - n : -1, z > 0 ? p - 1 : -1].forEach(function (q) { if (q >= 0 && L.lab[q]) uf.union(L.lab[q], me); });
+      });
+    });
+    for (var k = 1; k <= L.K + id.size; k++) roots.add(uf.find(k));
+    return roots.size;
   }
 
   function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -558,7 +741,8 @@ var TRI = (function () {
 
   // ------------------------------------------------------------ top-level
   /* spec: {qr: [Uint8Array n*n ...] (2 or 3), version, level, mode: '3qr'|'2qr_wall'|'2qr_logo', logo: Uint8Array,
-            method: 'strut'|'bridge'|'bridge+strut'|'free'|'dust', relaxed: bool, budget, logoBudget} */
+            method: 'strut'|'bridge'|'bridge+strut'|'free'|'dust', relaxed: bool, budget, logoBudget,
+            strutWidth: share of a module, default 0.2} */
   function generate(spec) {
     var S = structure(spec.version, spec.level || "H"), n = S.n, t0 = Date.now();
     var opts = {budget: spec.budget, allowFunc: spec.relaxed ? [2, 3, 4] : [], logoBudget: spec.logoBudget};
@@ -575,18 +759,19 @@ var TRI = (function () {
     else if (spec.method === "strut") { V = pruneKeepCoverage(feasibleSet(views, n), n, 1); E = connectPieces(V, views, n); }
     else if (spec.method === "bridge" || spec.method === "bridge+strut") {
       var r = solveBridge(views, n, {});
-      V = r.V; bridgeMask = r.bridgeMask; info = {bridges: r.bridges, seeds: r.seeds, orphans: r.orphans};
+      V = r.V; bridgeMask = r.bridgeMask; info = {bridges: r.bridges, seeds: r.seeds, orphans: r.orphans, rejected: r.rejected};
       if (spec.method === "bridge+strut") E = connectPieces(V, views, n);
     } else V = solveFreeGreedy(views, n, {});
     var comp = components(V, n), ev = evaluate(V, views, n), cubes = 0;
     for (var i = 0; i < V.length; i++) cubes += V[i];
+    var printed = printedPieces(V, E, n);
     return {n: n, version: S.version, V: V, E: E, bridgeMask: bridgeMask, cubes: cubes, struts: E.length,
-            pieces: comp.pieces, mainShare: comp.mainShare, onePiece: comp.pieces === 1 || E.length > 0,
-            evals: ev, kinds: views.map(function (v) { return v.kind; }), info: info, ms: Date.now() - t0};
+            pieces: comp.pieces, mainShare: comp.mainShare, printedPieces: printed, onePiece: printed === 1,
+            evals: ev, strutViews: strutViews(V, E, views, n, spec.strutWidth), kinds: views.map(function (v) { return v.kind; }), info: info, ms: Date.now() - t0};
   }
 
   return {setTables: setTables, structure: structure, functionClasses: functionClasses, certificate: certificate,
           generate: generate, overlay: overlay, logoRaw: logoRaw, badge: badge, feasibleSet: feasibleSet, project: project,
-          components: components, label: label};
+          components: components, label: label, printedPieces: printedPieces};
 })();
 if (typeof module !== "undefined") module.exports = TRI;
