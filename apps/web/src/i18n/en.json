@@ -482,7 +482,7 @@
  "全螢幕": "Full screen",
  "隱藏畫面上的控制元件": "Hide the controls on the view",
  "顯示控制元件": "Show the controls",
- "回到最佳視角（等角：方位 45°、仰角 35.26°）": "Back to the best view (isometric: azimuth 45°, elevation 35.26°)",
+ "回到最佳視角（等角：方位 135°、仰角 35.26°）": "Back to the best view (isometric: azimuth 135°, elevation 35.26°)",
  "離開全螢幕（Esc）": "Exit full screen (Esc)",
  "點一個軸的端點切換到那個方向": "Click an axis end to look from that side",
  "三軸方向儀：點一個軸的端點切換到那個方向": "Three-axis orientation gizmo: click an axis end to look from that side",

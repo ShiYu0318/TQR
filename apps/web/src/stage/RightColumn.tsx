@@ -106,7 +106,7 @@ export function RightColumn({ fullscreen, onFullscreen, onHide }: Props) {
   return (
     <div className="pointer-events-none absolute top-2 right-2 bottom-[calc(var(--barh,110px)+14px)] z-2 flex w-29 flex-col items-stretch gap-1.5 max-[900px]:static max-[900px]:w-auto max-[900px]:flex-row max-[900px]:gap-0">
       <div className="pointer-events-auto flex gap-1.5 max-[900px]:absolute max-[900px]:top-2 max-[900px]:right-2">
-        <StageButton label={t("回到最佳視角（等角：方位 45°、仰角 35.26°）")} onClick={reset} className={hide}>
+        <StageButton label={t("回到最佳視角（等角：方位 135°、仰角 35.26°）")} onClick={reset} className={hide}>
           <ResetIcon />
         </StageButton>
         <StageButton label={t(fullscreen ? "離開全螢幕（Esc）" : "全螢幕")} pressed={fullscreen} onClick={onFullscreen} className={hide}>
