@@ -151,7 +151,7 @@ export function setState(saved: Partial<SavedState> | null | undefined) {
   if (model !== st.model) st.setModel(model);
   const { az, el, cm } = obj(s.view);
   pendingView = [az, el, cm].every(Number.isFinite)
-    ? { az: (((az as number) % 360) + 360) % 360, el: Math.max(-90, Math.min(90, el as number)), cm: Math.max(10, Math.min(2000, cm as number)) }
+    ? { az: (((az as number) % 360) + 360) % 360, el: Math.max(-90, Math.min(90, el as number)), cm: Math.max(10, Math.min(20000, cm as number)) }
     : null;
 }
 

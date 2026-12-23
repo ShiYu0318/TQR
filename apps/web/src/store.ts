@@ -62,8 +62,11 @@ export interface Scan {
   text: string | null;
   /** the link of this model it matched, if any */
   key: string | null;
-  /** why it did not read one of this model's links */
+  /** why it did not read one of this model's links, and the values of its placeholders */
   reason: string;
+  vars?: Record<string, number>;
+  /** nothing is wrong: this is just no reading direction */
+  turn?: boolean;
 }
 
 export interface Camera {

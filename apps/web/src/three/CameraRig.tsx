@@ -22,7 +22,7 @@ export function viewDirection(azimuth: number, elevation: number, out = new THRE
 
 /**
  * Distance is a dolly zoom: the field of view narrows as the camera backs off, so the model keeps its size on screen
- * and only the perspective weakens (at 10 m it is close to orthographic, like a telephoto shot).
+ * and only the perspective weakens (from several metres it is close to orthographic, like a telephoto shot).
  */
 export function CameraRig({ size, minPolar, maxPolar }: Props) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;

@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { useStudio } from "@/store";
 import { ISO_ELEVATION, cmToSlider, formatDistance, live, sliderToCm, subscribeLive } from "@/three/live";
 import { Gizmo } from "./Gizmo";
+import { useMaxDistance } from "@/lib/useMaxDistance";
 import { useCompact } from "@/lib/compact";
 import { useT } from "@/i18n";
 import { EyeIcon, FullscreenIcon, ResetIcon } from "./icons";
@@ -89,6 +90,7 @@ export function RightColumn({ fullscreen, onFullscreen, onHide }: Props) {
   const model = useStudio((s) => s.model);
   const clean = useStudio((s) => s.clean);
   const distanceCm = useStudio((s) => s.camera.distanceCm);
+  const maxCm = useMaxDistance();
   const spinSpeed = useStudio((s) => s.camera.spinSpeed);
   const setCamera = useStudio((s) => s.setCamera);
   const t = useT();
@@ -127,11 +129,11 @@ export function RightColumn({ fullscreen, onFullscreen, onHide }: Props) {
         <StageSlider
           label={t("距離")}
           aria={t("相機距離")}
-          value={cmToSlider(distanceCm)}
+          value={cmToSlider(distanceCm, maxCm)}
           min={0}
           max={1000}
           display={formatDistance(distanceCm)}
-          onChange={(v) => setCamera({ distanceCm: sliderToCm(v) })}
+          onChange={(v) => setCamera({ distanceCm: sliderToCm(v, maxCm) })}
         />
         <StageSlider
           label={t("轉速")}

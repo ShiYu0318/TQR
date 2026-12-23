@@ -10,6 +10,7 @@ import { Hint } from "./Hint";
 import { StaleBadge } from "./StaleBadge";
 import { live, subscribeLive } from "@/three/live";
 import { scheduleScan } from "@/lib/scan";
+import { maxDistance } from "@/lib/useMaxDistance";
 import { isCompact } from "@/lib/compact";
 
 /**
@@ -111,8 +112,8 @@ export function StageView() {
   useEffect(() => {
     const el = box.current!;
     const nudge = (dv: number) => {
-      const s = useStudio.getState(), v = Math.max(0, Math.min(1000, cmToSlider(s.camera.distanceCm) + dv));
-      s.setCamera({ distanceCm: sliderToCm(v) });
+      const s = useStudio.getState(), max = maxDistance(s), v = Math.max(0, Math.min(1000, cmToSlider(s.camera.distanceCm, max) + dv));
+      s.setCamera({ distanceCm: sliderToCm(v, max) });
     };
     const onWheel = (e: WheelEvent) => {
       if (!(e.target instanceof HTMLCanvasElement)) return;

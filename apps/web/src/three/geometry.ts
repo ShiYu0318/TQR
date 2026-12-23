@@ -32,7 +32,18 @@ export function strutBox(a: number, b: number, n: number, s: number, w: number) 
   };
 }
 
-/** Default camera distance for this sculpture, in cm, clamped to 4-10 m. */
+/** How far away the silhouettes read, in cm: near and far faces must line up to within a fraction of a module. */
+export function readDistanceCm(n: number, s: number): number {
+  return Math.ceil((1.4 * n * n * s) / 0.6 / 10 / 50) * 50;
+}
+
+/** Default camera distance for this sculpture, in cm, at least 4 m. */
 export function farDistanceCm(n: number, s: number): number {
-  return Math.min(1000, Math.max(400, Math.ceil((1.4 * n * n * s) / 0.6 / 10 / 50) * 50));
+  return Math.max(400, readDistanceCm(n, s));
+}
+
+/** The far end of the distance slider: 10 m, or more when the sculpture needs it. */
+export function maxDistanceCm(n: number, s: number): number {
+  const far = farDistanceCm(n, s);
+  return far <= 1000 ? 1000 : Math.ceil((far * 1.25) / 100) * 100;
 }

@@ -82,7 +82,7 @@ export function Stage() {
       {/* the tile is never seen from under the table */}
       <CameraRig size={size} minPolar={0.001} maxPolar={tile ? Math.PI / 2 - 0.02 : Math.PI - 0.001} />
       <SpinDriver />
-      <Scanner backlitForScan={model === "sil" && look.look !== "sil"} />
+      <Scanner backlitForScan={model === "sil" && look.look !== "sil"} modules={tile ? 0 : shown.n} />
       <LiveCamera />
       <RedrawOnChange />
     </Canvas>
