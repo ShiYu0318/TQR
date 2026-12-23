@@ -5,12 +5,15 @@ import { farDistanceCm, occupiedCells } from "@/three/geometry";
 import { captureView } from "@/three/Scanner";
 import { TILE_VIEWS } from "@/lib/tile";
 import { tileCode } from "@/lib/tileSolve";
+import { currentExtras } from "@/lib/extras";
 import { t } from "@/i18n";
+import { casingPart } from "./casing";
 import { Notice } from "./errors";
 import { fileBase } from "./fileName";
 import { saveBlob } from "./formats";
 import { sculptureParts, tileParts, type Part } from "./mesh";
 import { meshSummary } from "./messages";
+import { standPart } from "./stand";
 import { silhouetteImage, silhouettePng, silhouetteSvg } from "./twoD";
 import { buildInWorker } from "./worker";
 
@@ -57,14 +60,17 @@ export function sizeNote(): string {
   );
 }
 
-/** the printable parts of the model on screen */
-export function modelParts(): Part[] {
+/** the printable parts of the model on screen; the clear casing needs a format that keeps parts apart */
+export function modelParts(format: Format = "3mf"): Part[] {
   const { model, moduleMm, result, design, look, tile } = useStudio.getState();
   if (model === "tile") return tileParts(tile.model, moduleMm.tile, look.colors);
   if (!result) throw new NoModel();
   const cells = occupiedCells(result), facts = cellFacts(result, cells);
   const finder = new Set(cells.filter((_, i) => facts.finder[i]));
-  return sculptureParts(result, design.strut / 100, moduleMm.sil, finder, look.colors);
+  const parts = sculptureParts(result, design.strut / 100, moduleMm.sil, finder, look.colors), { stand, casingMm } = currentExtras();
+  if (stand) parts.push(standPart(stand));
+  if (casingMm && format === "3mf") parts.push(casingPart(result, moduleMm.sil, casingMm));
+  return parts;
 }
 
 /** build and save the file; returns the line the panel shows */
@@ -84,7 +90,7 @@ export async function download(o: ExportOptions): Promise<string> {
     saveBlob(o.format === "svg-qr" ? new Blob([silhouetteSvg(n, S, o.border)], { type: "image/svg+xml" }) : await silhouettePng(n, S, o.border), name);
     return t("已下載 {f}。", { f: name });
   }
-  const file = await buildInWorker(o.format, modelParts()), name = `${base}.${o.format}`;
+  const file = await buildInWorker(o.format, modelParts(o.format)), name = `${base}.${o.format}`;
   saveBlob(file.blob, name);
   return meshSummary(name, file);
 }

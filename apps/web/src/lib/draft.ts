@@ -32,7 +32,7 @@ export function clearDraft() {
   }
 }
 
-/** save the draft shortly after every change to the design, look, model or module size; returns a stop function */
+/** save the draft shortly after every change to the design, look, model, module size or print settings; returns a stop function */
 export function keepDraft(): () => void {
   let last = "";
   const write = () => {
@@ -47,7 +47,7 @@ export function keepDraft(): () => void {
     }
   };
   const stop = useStudio.subscribe((s, prev) => {
-    if (s.design === prev.design && s.look === prev.look && s.model === prev.model && s.moduleMm === prev.moduleMm && s.tile.design === prev.tile.design && s.openDesign === prev.openDesign) return;
+    if (s.design === prev.design && s.look === prev.look && s.model === prev.model && s.moduleMm === prev.moduleMm && s.print === prev.print && s.tile.design === prev.tile.design && s.openDesign === prev.openDesign) return;
     clearTimeout(timer);
     timer = setTimeout(write, WAIT_MS);
   });

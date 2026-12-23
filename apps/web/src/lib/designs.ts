@@ -198,7 +198,7 @@ export async function importText(text: string, fileName = ""): Promise<{ added: 
   return { added, skipped: incoming.length - added };
 }
 
-/** start over from the default design, keeping the viewer's backdrop and language */
+/** start over from the default design, keeping the viewer's backdrop, language and printing process */
 export function newDesign() {
   const s = useStudio.getState(), start = useStudio.getInitialState();
   useStudio.setState({
@@ -207,6 +207,7 @@ export function newDesign() {
     tile: { ...s.tile, design: start.tile.design, typed: start.tile.typed },
     look: { ...start.look, backdrop: s.look.backdrop, floor: s.look.floor },
     moduleMm: start.moduleMm,
+    print: { ...start.print, process: s.print.process },
   });
   setCurrent(null);
   syncTile();
