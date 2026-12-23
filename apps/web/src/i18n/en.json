@@ -695,5 +695,9 @@
  "成品預覽": "Preview of the file",
  "下載 {e}（{mb} MB）": "Download {e} ({mb} MB)",
  "這個瀏覽器只能做 WebM，有些社群平台不收；要 MP4 請改用新版的 Chrome、Edge 或 Safari。": "This browser can only make WebM, which some networks refuse; for MP4 use a recent Chrome, Edge or Safari.",
- "這個瀏覽器不能製作影片，請改選 GIF，或換用新版的 Chrome、Edge、Safari。": "This browser cannot make videos. Choose GIF, or use a recent Chrome, Edge or Safari."
+ "這個瀏覽器不能製作影片，請改選 GIF，或換用新版的 Chrome、Edge、Safari。": "This browser cannot make videos. Choose GIF, or use a recent Chrome, Edge or Safari.",
+ "復原設定": "Undo",
+ "重做設定": "Redo",
+ "復原設定（Ctrl／⌘＋Z）": "Undo (Ctrl/⌘+Z)",
+ "重做設定（Ctrl／⌘＋Shift＋Z）": "Redo (Ctrl/⌘+Shift+Z)"
 }
