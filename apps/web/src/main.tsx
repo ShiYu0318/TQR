@@ -9,6 +9,7 @@ import * as scanner from "./three/Scanner";
 import { openSharedHash } from "./lib/share";
 import { reopen } from "./lib/actions";
 import { keepDraft, restoreDraft } from "./lib/draft";
+import { startPwa } from "@/lib/pwa";
 import "./index.css";
 
 // browser tests drive the app through the store, scan the view and grab the frame the scanner reads
@@ -18,6 +19,7 @@ Object.assign(window, { __studio: useStudio, __scan: scanNow, __capture: () => s
 restoreDraft();
 await openSharedHash();
 keepDraft();
+startPwa();
 // a link opened in a tab that already runs the app changes only the hash
 window.addEventListener("hashchange", () => void openSharedHash().then((opened) => opened && reopen()));
 

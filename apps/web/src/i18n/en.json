@@ -96,6 +96,7 @@
  "已套用分享連結的設定。": "Applied the settings from the share link.",
  "分享連結無法讀取，沒有套用任何設定。": "The share link could not be read, so nothing was changed.",
  "關閉": "Dismiss",
+ "新版本已可用。重新載入後生效，編輯中的設計會保留。": "A new version is available. Reload to use it; the design you are editing is kept.",
  "頁面發生錯誤": "Something went wrong",
  "重新載入通常就能恢復。如果一載入就又出錯，可以清除目前編輯中的設計，從預設設計開始；已儲存的設計不受影響。": "Reloading usually brings the page back. If the error returns at once, clear the design being edited and start from the default one; saved designs are not affected.",
  "重新載入": "Reload",

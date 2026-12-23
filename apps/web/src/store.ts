@@ -94,6 +94,8 @@ interface State {
   openDesign: string | null;
   /** something the whole page has to say (a shared link opened, ...), shown until dismissed */
   notice: Message | null;
+  /** loads the new version of the app that is ready, or null */
+  update: (() => void) | null;
   viewRequest: ViewRequest;
   busy: boolean;
   /** when the current generation started (ms) */
@@ -152,6 +154,7 @@ export const useStudio = create<State>()(
       moduleMm: { sil: 3, tile: 5 },
       openDesign: null,
       notice: null,
+      update: null,
       viewRequest: { azimuth: 0, elevation: 0, distanceCm: 600, id: 0 },
       busy: false,
       busySince: 0,
