@@ -97,25 +97,33 @@ class View:
             return {"flips": int((dark & ~self.T).sum())}
         return {}
 
-    def pixel_cost(self, dark, st, eps_cw=0.05):
-        """Cost of darkening each pixel now (0 if already dark or target black)."""
+    def over_budget(self, st):
+        """Blocks (or, for a logo, the one flip count) that a state has pushed past the budget."""
+        if self.kind == "qr":
+            return st["blk_bad"] > self.budget
+        return np.array([self.kind == "logo" and st["flips"] > self.logo_budget])
+
+    def pixel_cost(self, dark, st, tight):
+        """Cost of darkening each pixel now, in thousandths of a codeword error (0 if already dark or target black).
+        Whole numbers keep path lengths exact. `tight` marks blocks that may take no further codeword."""
         n = self.T.shape[0]
         free = dark | self.T
         if self.kind == "wall":
             return np.zeros((n, n))
         if self.kind == "logo":
-            c = 1.0 if st["flips"] < self.logo_budget else INF
+            c = 1000.0 if st["flips"] < self.logo_budget and not tight[0] else INF
             return np.where(free, 0.0, c)
         cost = np.full((n, n), INF)
         data = self.cw >= 0
         cwv = np.where(data, self.cw, 0)
         b = self.S["blk"][cwv]
-        room = st["blk_bad"][b] < self.budget[b]
+        room = (st["blk_bad"][b] < self.budget[b]) & ~tight[b]
         already = st["bad"][cwv]
-        dc = np.where(already, eps_cw, np.where(room, 1.0 + st["blk_bad"][b] / np.maximum(self.budget[b], 1), INF))
+        spend = 1000 + np.floor(1000 * st["blk_bad"][b] / np.maximum(self.budget[b], 1) + 0.5)
+        dc = np.where(already, 50, np.where(room, spend, INF))
         cost = np.where(data, dc, cost)
         cost = np.where(self.cw == -2, 0.0, cost)          # remainder bits carry nothing
-        cost = np.where(self.func, np.where(self.benign, self.func_cost, INF), cost)
+        cost = np.where(self.func, np.where(self.benign, 1000 * self.func_cost, INF), cost)
         cost = np.where(self.keep_light, INF, cost)      # never deface the overlay
         return np.where(free, 0.0, cost)
 
@@ -159,33 +167,44 @@ def grid_edges(n):
 
 
 # ----------------------------------------------------------------------------- method: bridge (new)
-def solve_bridge(views, max_add=6, eps=1e-3, verbose=False):
+def solve_bridge(views, max_add=6, verbose=False):
     """Grow a solid from module cubes only. Feasible cubes (no new error) are free; any other cube is a bridge whose
     cost is the error it adds (QR: codeword errors against a per-block budget, repeats on the same ray/codeword free;
-    logo: flipped pixels). Function modules are forbidden unless marked benign. When nothing else is reachable
+    logo: flipped pixels). Function modules are forbidden unless marked benign. A path is priced from the state before
+    it, so it is checked again once laid and taken back if it overran a budget. When nothing else is reachable
     (sealed pocket) a new piece is seeded. Returns the cube set and stats; pieces > 1 means sealed pockets remain."""
     n = views[0].T.shape[0]
     N3 = n ** 3
     Vf = feasible_set(views)
     lab, K = ndimage.label(Vf, structure=S6)
+    flat = lab.ravel()
     req = required(views)
     xs, ys, zs = np.nonzero(Vf)
     comp = lab[xs, ys, zs] - 1
     pix = np.stack([xs * n + ys, n * n + xs * n + zs, 2 * n * n + ys * n + zs], 1)
     C = sparse.csr_matrix((np.ones(3 * len(comp)), (np.repeat(comp, 3), pix.ravel())), shape=(K, 3 * n * n))
     C.sum_duplicates(); C.data[:] = 1
-    # orphans: required pixels whose ray holds no feasible cube -> accept as data error if possible
+    # orphans: required pixels whose ray holds no feasible cube -> accept as data error while the budget allows
     orphans = 0
     cover = project(Vf)
     for v, r, d in zip(views, req, cover):
         miss = r & ~d
-        if v.kind == "qr":
-            v.accepted |= miss & (v.cw >= 0)
         orphans += int(miss.sum())
-    cover = [c.copy() for c in cover]
+        if v.kind == "qr":
+            st = v.state(np.zeros((n, n), bool))
+            for p in zip(*np.nonzero(miss & (v.cw >= 0))):
+                k = v.cw[p]; blk = v.S["blk"][k]
+                if st["bad"][k] or st["blk_bad"][blk] < v.budget[blk]:
+                    v.accepted[p] = True
+                    st["blk_bad"][blk] += not st["bad"][k]; st["bad"][k] = True
     src, dst = grid_edges(n)
+    stride = (-n * n, -n, -1, 1, n, n * n)               # neighbours in index order
     M = np.zeros((n, n, n), bool)
-    bridges, seeds, it = 0, 0, 0
+    Mf = M.ravel()                                       # a view: writing to it writes M
+    inM = np.zeros(K, bool)
+    bridges, seeds, it, rejected = 0, 0, 0, 0
+    no_tight = [np.zeros(len(v.S["cap"]) if v.kind == "qr" else 1, bool) for v in views]
+    tight = [t.copy() for t in no_tight]
     while True:
         it += 1
         dark = project(M)
@@ -194,21 +213,18 @@ def solve_bridge(views, max_add=6, eps=1e-3, verbose=False):
         if unc.sum() == 0:
             break
         gain = C @ unc
-        inM = ndimage.maximum(M, lab, index=np.arange(1, K + 1)).astype(bool) if M.any() else np.zeros(K, bool)
         options = []
         if M.any():
-            sts = [v.state(d) for v, d in zip(views, dark)]
-            costs = [v.pixel_cost(d, s) for v, d, s in zip(views, dark, sts)]
+            costs = [v.pixel_cost(d, v.state(d), t) for v, d, t in zip(views, dark, tight)]
             cc = cell_cost(costs).ravel()
-            cc[M.ravel()] = 0.0
-            w = np.where(cc[dst] >= INF, INF, cc[dst] + eps)
+            cc[Mf] = 0.0
+            w = np.where(cc[dst] >= INF, INF, cc[dst] + 1)
             G = sparse.csr_matrix((w, (src, dst)), shape=(N3, N3))
-            dist, pred, _ = dijkstra(G, directed=True, indices=np.flatnonzero(M.ravel()),
-                                     return_predecessors=True, min_only=True)
+            dist = dijkstra(G, directed=True, indices=np.flatnonzero(Mf), min_only=True)
             dist3 = dist.reshape(n, n, n)
             reach = ndimage.minimum(dist3, lab, index=np.arange(1, K + 1))
             cand = np.flatnonzero((gain > 0) & ~inM & (reach < INF / 10))
-            options = sorted((reach[k] / gain[k], k) for k in cand)
+            options = [(reach[k] / gain[k], k) for k in cand]
             # orphan pixels (no feasible cube on the ray): reach the cheapest cell on the ray
             for vi, um in enumerate(unc_maps):
                 for p in np.argwhere(um & ~cover[vi]):
@@ -220,11 +236,12 @@ def solve_bridge(views, max_add=6, eps=1e-3, verbose=False):
             options.sort(key=lambda t: t[0])
         if not options:
             # sealed pocket (or first step): seed the most useful unreached component as a new piece
-            k = int(np.argmax(np.where(inM, -1, gain)))
-            if gain[k] <= 0:
+            k = int(np.argmax(np.where(inM, -1, gain))) if K else -1
+            if k < 0 or inM[k] or gain[k] <= 0:
                 break
-            M |= (lab == k + 1)
+            Mf[flat == k + 1] = True; inM[k] = True
             seeds += 1
+            tight = [t.copy() for t in no_tight]
             continue
         first = options[0][0]
         n_added = 0
@@ -234,39 +251,35 @@ def solve_bridge(views, max_add=6, eps=1e-3, verbose=False):
             if isinstance(k, tuple):
                 ti = int(np.ravel_multi_index(k[1], (n, n, n)))
             else:
-                cells = np.argwhere(lab == k + 1)
-                dd = dist3[cells[:, 0], cells[:, 1], cells[:, 2]]
-                ti = int(np.ravel_multi_index(tuple(cells[np.argmin(dd)]), (n, n, n)))
+                cells = np.flatnonzero(flat == k + 1)
+                ti = int(cells[np.argmin(dist[cells])])
             path = []
-            Mf = M.ravel()
-            while ti >= 0 and not Mf[ti]:
-                path.append(ti); ti = int(pred[ti])
-            if n_added:   # stale-cost guard
-                dark = project(M)
-                sts = [v.state(d) for v, d in zip(views, dark)]
-                costs = [v.pixel_cost(d, s) for v, d, s in zip(views, dark, sts)]
-                ok = True
-                for i in path:
-                    x, y, z = np.unravel_index(i, (n, n, n))
-                    if costs[0][x, y] + costs[1][x, z] + costs[2][y, z] >= INF:
-                        ok = False; break
-                if not ok:
-                    continue
-            bridges += sum(1 for i in path if not Vf.ravel()[i])
+            at = ti                                      # walk back over exact distances, lowest index first
+            while dist[at] > 0:
+                path.append(at)
+                q = np.unravel_index(at, (n, n, n))
+                for s, (ax, end) in zip(stride, ((0, 0), (1, 0), (2, 0), (2, n - 1), (1, n - 1), (0, n - 1))):
+                    if q[ax] != end and dist[at + s] + cc[at] + 1 == dist[at]:
+                        at += s
+                        break
+            path = [i for i in path if not Mf[i]]
             Mf[path] = True
-            M = Mf.reshape(n, n, n)
+            over = [v.over_budget(v.state(d)) for v, d in zip(views, project(M))]
+            if any(o.any() for o in over):
+                Mf[path] = False
+                rejected += 1
+                tight = [t | o for t, o in zip(tight, over)]
+                continue
+            bridges += sum(1 for i in path if not Vf.ravel()[i])
             if not isinstance(k, tuple):
-                M |= (lab == k + 1)
+                Mf[flat == k + 1] = True; inM[k] = True
             n_added += 1
-        if n_added == 0:
-            k = options[0][1]
-            if isinstance(k, tuple):
-                break
-            M |= (lab == k + 1); seeds += 1
+        if n_added:                                      # otherwise search again without the blocks that ran over
+            tight = [t.copy() for t in no_tight]
     pieces, share = components(M)
     if verbose:
-        print(f"  bridge: cubes={int(M.sum())} bridges={bridges} pieces={pieces} (main {share:.1%}) seeds={seeds} iters={it} orphans={orphans}")
-    return M, {"bridges": bridges, "pieces": pieces, "main_share": share, "seeds": seeds, "orphans": orphans}
+        print(f"  bridge: cubes={int(M.sum())} bridges={bridges} pieces={pieces} (main {share:.1%}) seeds={seeds} iters={it} orphans={orphans} rejected={rejected}")
+    return M, {"bridges": bridges, "pieces": pieces, "main_share": share, "seeds": seeds, "orphans": orphans, "rejected": rejected}
 
 
 def connect_pieces(V, views, k=5.0):

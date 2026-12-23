@@ -140,23 +140,33 @@ var TRI = (function () {
     return {};
   }
 
-  function pixelCost(v, dark, st) {
+  // blocks (or, for a logo, the one flip count) that a state has pushed past the budget; null if none
+  function overBudget(v, st) {
+    var over = null, b;
+    if (v.kind === "logo" && st.flips > v.logoBudget) over = [1];
+    if (v.kind === "qr") for (b = 0; b < v.budget.length; b++) if (st.blkBad[b] > v.budget[b]) { over = over || new Uint8Array(v.budget.length); over[b] = 1; }
+    return over;
+  }
+
+  // Cost of darkening each pixel now, in thousandths of a codeword error. Whole numbers keep path lengths exact.
+  // tight marks blocks that may take no further codeword.
+  function pixelCost(v, dark, st, tight) {
     var n2 = dark.length, out = new Float64Array(n2), i;
     if (v.kind === "wall") return out;
     if (v.kind === "logo") {
-      var c = st.flips < v.logoBudget ? 1.0 : INF;
+      var c = st.flips < v.logoBudget && !tight[0] ? 1000 : INF;
       for (i = 0; i < n2; i++) out[i] = (dark[i] || v.T[i]) ? 0 : c;
       return out;
     }
     for (i = 0; i < n2; i++) {
       if (dark[i] || v.T[i]) { out[i] = 0; continue; }
       if (v.keepLight && v.keepLight[i]) { out[i] = INF; continue; }   // never deface the overlay
-      if (v.func[i]) { out[i] = v.benign[i] ? v.funcCost : INF; continue; }
+      if (v.func[i]) { out[i] = v.benign[i] ? 1000 * v.funcCost : INF; continue; }
       var k = v.cw[i];
       if (k === -2) { out[i] = 0; continue; }
       var b = v.S.blk[k];
-      if (st.bad[k]) out[i] = 0.05;
-      else if (st.blkBad[b] < v.budget[b]) out[i] = 1.0 + st.blkBad[b] / Math.max(v.budget[b], 1);
+      if (st.bad[k]) out[i] = 50;
+      else if (st.blkBad[b] < v.budget[b] && !tight[b]) out[i] = 1000 + Math.floor(1000 * st.blkBad[b] / Math.max(v.budget[b], 1) + 0.5);
       else out[i] = INF;
     }
     return out;
@@ -231,9 +241,9 @@ var TRI = (function () {
     return topv;
   };
 
-  // node-weighted multi-source Dijkstra on the n^3 grid (entering cell c costs cost(c)+eps)
-  function dijkstraCells(n, sources, costFn, eps) {
-    var N3 = n * n * n, dist = new Float64Array(N3).fill(Infinity), pred = new Int32Array(N3).fill(-1), done = new Uint8Array(N3);
+  // node-weighted multi-source Dijkstra on the n^3 grid (entering cell c costs costFn(c) + 1)
+  function dijkstraCells(n, sources, costFn) {
+    var N3 = n * n * n, dist = new Float64Array(N3).fill(Infinity), done = new Uint8Array(N3);
     var h = new Heap(1 << 16), i;
     for (i = 0; i < sources.length; i++) { dist[sources[i]] = 0; h.push(0, sources[i]); }
     while (h.n) {
@@ -245,17 +255,33 @@ var TRI = (function () {
       for (var q = 0; q < 6; q++) {
         var v = nb[q]; if (v < 0 || done[v]) continue;
         var c = costFn(v); if (c >= INF) continue;
-        var nd = du + c + eps;
-        if (nd < dist[v]) { dist[v] = nd; pred[v] = u; h.push(nd, v); }
+        var nd = du + c + 1;
+        if (nd < dist[v]) { dist[v] = nd; h.push(nd, v); }
       }
     }
-    return {dist: dist, pred: pred};
+    return dist;
+  }
+
+  // cells from `at` back to a source over exact distances, lowest index first, so ties do not depend on the search order
+  function walkBack(n, dist, costFn, at) {
+    var path = [], n2 = n * n;
+    while (dist[at] > 0) {
+      path.push(at);
+      var z = at % n, y = ((at / n) | 0) % n, x = (at / n2) | 0, want = dist[at] - costFn(at) - 1;
+      if (x > 0 && dist[at - n2] === want) at -= n2;
+      else if (y > 0 && dist[at - n] === want) at -= n;
+      else if (z > 0 && dist[at - 1] === want) at -= 1;
+      else if (z < n - 1 && dist[at + 1] === want) at += 1;
+      else if (y < n - 1 && dist[at + n] === want) at += n;
+      else at += n2;
+    }
+    return path;
   }
 
   // ------------------------------------------------------------ method: bridge (new)
   function solveBridge(views, n, opts) {
     opts = opts || {};
-    var maxAdd = opts.maxAdd || 6, eps = 1e-3, N3 = n * n * n, n2 = n * n, i, k, vi;
+    var maxAdd = opts.maxAdd || 6, N3 = n * n * n, n2 = n * n, i, k, vi;
     var Vf = feasibleSet(views, n), L = label(Vf, n), lab = L.lab, K = L.K;
     var req = views.map(required);
     // per-component unique pixel lists (global pixel id = vi*n2 + p)
@@ -275,17 +301,26 @@ var TRI = (function () {
         for (var q = 0; q < 3; q++) if (mark[ids[q]] !== k) { mark[ids[q]] = k; compPix[k].push(ids[q]); }
       }
     }
-    // orphans
+    // orphans: required pixels whose ray holds no feasible cube -> accept as data error while the budget allows
     var cover = project(Vf, n), orphans = 0;
-    for (vi = 0; vi < 3; vi++) for (i = 0; i < n2; i++) if (req[vi][i] && !cover[vi][i]) {
-      orphans++;
-      if (views[vi].kind === "qr" && views[vi].cw[i] >= 0) views[vi].accepted[i] = 1;
+    for (vi = 0; vi < 3; vi++) {
+      var ov = views[vi], ost = viewState(ov, new Uint8Array(n2));
+      for (i = 0; i < n2; i++) {
+        if (!req[vi][i] || cover[vi][i]) continue;
+        orphans++;
+        if (ov.kind !== "qr" || ov.cw[i] < 0) continue;
+        var ok = ov.cw[i], obl = ov.S.blk[ok];
+        if (!ost.bad[ok] && ost.blkBad[obl] >= ov.budget[obl]) continue;
+        ov.accepted[i] = 1;
+        if (!ost.bad[ok]) { ost.bad[ok] = 1; ost.blkBad[obl]++; }
+      }
     }
-    var M = new Uint8Array(N3), inM = new Uint8Array(K + 1), bridges = 0, seeds = 0, it = 0;
+    var M = new Uint8Array(N3), inM = new Uint8Array(K + 1), bridges = 0, seeds = 0, rejected = 0, it = 0, tight;
+    function clearTight() { tight = views.map(function (v) { return new Uint8Array(v.kind === "qr" ? v.budget.length : 1); }); }
+    clearTight();
     function addComp(k2) { var l = compCells[k2]; for (var j = 0; j < l.length; j++) M[l[j]] = 1; inM[k2] = 1; }
     while (true) {
       it++;
-      if (it > 5000) break;
       var dark = project(M, n);
       var unc = new Uint8Array(3 * n2), nunc = 0;
       for (vi = 0; vi < 3; vi++) for (i = 0; i < n2; i++) {
@@ -298,16 +333,17 @@ var TRI = (function () {
       var anyM = false; for (i = 0; i < N3; i++) if (M[i]) { anyM = true; break; }
       if (anyM) {
         var sts = views.map(function (v, j) { return viewState(v, dark[j]); });
-        var costs = views.map(function (v, j) { return pixelCost(v, dark[j], sts[j]); });
+        var costs = views.map(function (v, j) { return pixelCost(v, dark[j], sts[j], tight[j]); });
+        var M0 = M.slice();                              // the state the distances belong to
         var costFn = function (cell) {
-          if (M[cell]) return 0;
+          if (M0[cell]) return 0;
           var z2 = cell % n, y2 = ((cell / n) | 0) % n, x2 = (cell / n2) | 0;
           return costs[0][x2 * n + y2] + costs[1][x2 * n + z2] + costs[2][y2 * n + z2];
         };
         var srcs = []; for (i = 0; i < N3; i++) if (M[i]) srcs.push(i);
-        D = dijkstraCells(n, srcs, costFn, eps);
+        D = dijkstraCells(n, srcs, costFn);
         var reach = new Float64Array(K + 1).fill(Infinity), best = new Int32Array(K + 1).fill(-1);
-        for (i = 0; i < N3; i++) { var l2 = lab[i]; if (l2 && D.dist[i] < reach[l2]) { reach[l2] = D.dist[i]; best[l2] = i; } }
+        for (i = 0; i < N3; i++) { var l2 = lab[i]; if (l2 && D[i] < reach[l2]) { reach[l2] = D[i]; best[l2] = i; } }
         for (k = 1; k <= K; k++) if (!inM[k] && gain[k] > 0 && reach[k] < INF / 10) options.push({s: reach[k] / gain[k], comp: k, cell: best[k]});
         // orphan pixels: cheapest reachable cell on their ray
         for (vi = 0; vi < 3; vi++) for (i = 0; i < n2; i++) {
@@ -315,7 +351,7 @@ var TRI = (function () {
           var a = (i / n) | 0, b = i % n, bestD = Infinity, bestC = -1;
           for (var t = 0; t < n; t++) {
             var cell = vi === 0 ? (a * n + b) * n + t : (vi === 1 ? (a * n + t) * n + b : (t * n + a) * n + b);
-            if (D.dist[cell] < bestD) { bestD = D.dist[cell]; bestC = cell; }
+            if (D[cell] < bestD) { bestD = D[cell]; bestC = cell; }
           }
           if (bestC >= 0 && bestD < INF / 10) options.push({s: bestD, comp: 0, cell: bestC});
         }
@@ -325,35 +361,31 @@ var TRI = (function () {
         var bk = -1, bg = 0;
         for (k = 1; k <= K; k++) if (!inM[k] && gain[k] > bg) { bg = gain[k]; bk = k; }
         if (bk < 0) break;
-        addComp(bk); seeds++; continue;
+        addComp(bk); seeds++; clearTight(); continue;
       }
       var first = options[0].s, added = 0;
       for (var oi = 0; oi < options.length; oi++) {
         var o = options[oi];
         if (added >= maxAdd || o.s > 2.5 * first + 1e-9) break;
-        var path = [], ti = o.cell;
-        while (ti >= 0 && !M[ti]) { path.push(ti); ti = D.pred[ti]; }
-        if (added) {   // stale-cost guard
-          var dk = project(M, n), st2 = views.map(function (v, j) { return viewState(v, dk[j]); });
-          var cs2 = views.map(function (v, j) { return pixelCost(v, dk[j], st2[j]); }), okp = true;
-          for (var pi = 0; pi < path.length; pi++) {
-            var ce = path[pi], z3 = ce % n, y3 = ((ce / n) | 0) % n, x3 = (ce / n2) | 0;
-            if (cs2[0][x3 * n + y3] + cs2[1][x3 * n + z3] + cs2[2][y3 * n + z3] >= INF) { okp = false; break; }
-          }
-          if (!okp) continue;
+        var path = walkBack(n, D, costFn, o.cell).filter(function (c2) { return !M[c2]; });
+        for (var pj = 0; pj < path.length; pj++) M[path[pj]] = 1;
+        // a path is priced from the state before it: check again, and take it back if it overran a budget
+        var dk = project(M, n), over = views.map(function (v, j) { return overBudget(v, viewState(v, dk[j])); });
+        if (over[0] || over[1] || over[2]) {
+          for (pj = 0; pj < path.length; pj++) M[path[pj]] = 0;
+          rejected++;
+          over.forEach(function (ob, j) { if (ob) for (var t2 = 0; t2 < ob.length; t2++) if (ob[t2]) tight[j][t2] = 1; });
+          continue;
         }
-        for (var pj = 0; pj < path.length; pj++) { if (!Vf[path[pj]]) bridges++; M[path[pj]] = 1; }
+        for (pj = 0; pj < path.length; pj++) if (!Vf[path[pj]]) bridges++;
         if (o.comp) addComp(o.comp);
         added++;
       }
-      if (!added) {
-        if (!options[0].comp) break;
-        addComp(options[0].comp); seeds++;
-      }
+      if (added) clearTight();                         // otherwise search again without the blocks that ran over
     }
     var comp = components(M, n);
     var Bmask = new Uint8Array(N3); for (i = 0; i < N3; i++) if (M[i] && !Vf[i]) Bmask[i] = 1;
-    return {V: M, bridgeMask: Bmask, bridges: bridges, pieces: comp.pieces, mainShare: comp.mainShare, seeds: seeds, orphans: orphans};
+    return {V: M, bridgeMask: Bmask, bridges: bridges, pieces: comp.pieces, mainShare: comp.mainShare, seeds: seeds, orphans: orphans, rejected: rejected};
   }
 
   // ------------------------------------------------------------ struts (Mehlhorn Steiner tree on module-corner lattice)
@@ -575,7 +607,7 @@ var TRI = (function () {
     else if (spec.method === "strut") { V = pruneKeepCoverage(feasibleSet(views, n), n, 1); E = connectPieces(V, views, n); }
     else if (spec.method === "bridge" || spec.method === "bridge+strut") {
       var r = solveBridge(views, n, {});
-      V = r.V; bridgeMask = r.bridgeMask; info = {bridges: r.bridges, seeds: r.seeds, orphans: r.orphans};
+      V = r.V; bridgeMask = r.bridgeMask; info = {bridges: r.bridges, seeds: r.seeds, orphans: r.orphans, rejected: r.rejected};
       if (spec.method === "bridge+strut") E = connectPieces(V, views, n);
     } else V = solveFreeGreedy(views, n, {});
     var comp = components(V, n), ev = evaluate(V, views, n), cubes = 0;
