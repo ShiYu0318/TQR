@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useStudio } from "@/store";
-import { Field, Labelled, Note, Panel, inputClass } from "@/components/Panel";
+import { Field, Labelled, Note, Panel, buttonClass, inputClass } from "@/components/Panel";
 import { Term } from "@/components/Info";
 import { FORMATS, download, sizeNote, type Format } from "@/lib/export";
 import { errorText } from "@/lib/export/messages";
+import { printCard } from "@/lib/printCard";
 import { t, useT } from "@/i18n";
 
 const VIEWS = { sil: ["上方", "前方", "側面"], tile: ["俯視", "北面", "東面", "南面", "西面"] };
@@ -43,6 +44,15 @@ export function OutputPanel() {
       setMsg({ text: errorText(e), bad: true });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const card = async () => {
+    setMsg({ text: "" });
+    try {
+      await printCard(name);
+    } catch (e) {
+      setMsg({ text: errorText(e), bad: true });
     }
   };
 
@@ -129,6 +139,11 @@ export function OutputPanel() {
         {busy && <span aria-hidden="true" className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />}
         {t(busy ? "產生檔案中…" : "下載")}
       </button>
+      <Labelled topic="列印說明卡" info={<p>{t("一張 A4，寫著尺寸、列印建議、要站在哪裡看，以及每個方向的內容。會打開瀏覽器的列印視窗，也可以存成 PDF。")}</p>}>
+        <button type="button" id="cardBtn" className={buttonClass} onClick={() => void card()}>
+          {t("列印說明卡")}
+        </button>
+      </Labelled>
       <p id="dlMsg" aria-live="polite" className={`m-0 min-h-lh text-xs leading-snug ${msg.bad ? "text-bad" : "text-muted"}`}>
         {msg.text}
       </p>
