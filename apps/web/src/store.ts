@@ -5,6 +5,7 @@ import { DEFAULT_COLORS, type Colors } from "@/three/palette";
 import type { Values } from "@/lib/content";
 import type { SideLogo } from "@/lib/sideLogo";
 import type { CenterLogo } from "@/lib/centerLogo";
+import type { Redirect } from "@/lib/redirect";
 import { defaultLang, setLanguage } from "@/i18n";
 import type { Message } from "@/i18n/message";
 import { tileStart, type TileDesign, type TileState } from "@/lib/tile";
@@ -37,6 +38,8 @@ export interface Design {
   sideLogo: SideLogo;
   /** a logo in the middle of the QR views */
   centerLogo: CenterLogo;
+  /** encode short addresses on the visitor's site instead of the web addresses in `content` */
+  redirect: Redirect;
 }
 
 export interface Look3D {
@@ -157,6 +160,7 @@ export const useStudio = create<State>()(
         strut: 20,
         sideLogo: { kind: "heart", text: "NCU", badge: true, budget: 10 },
         centerLogo: { kind: "none", text: "QR", font: "sans", style: "outline", size: 9, margin: 1, dx: 0, dy: 0, views: [0, 1, 2], image: null },
+        redirect: { on: false, base: "" },
       },
       typed: [{}, {}, {}],
       tile: tileStart(),

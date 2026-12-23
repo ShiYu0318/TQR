@@ -7,6 +7,7 @@ import { CONTENT_TYPES, type Values } from "./content";
 import { LOGO_FONTS, type CenterLogo } from "./centerLogo";
 import type { LogoKind } from "./sideLogo";
 import { TILE_LIMITS, type TileDesign } from "./tile";
+import { MAX_BASE } from "./redirect";
 import { msg } from "@/i18n/message";
 import { BACKDROPS, GRADIENTS, PIECE_PALETTES, THEMES, type Colors } from "@/three/palette";
 
@@ -42,6 +43,8 @@ export interface SavedState {
   };
   /** the five-view tile, when it is not the demo */
   tile?: { c: { t: string; f: Values }[]; ec: Level; ver: number; h: number; b: number };
+  /** changeable links: on or off, and the site's address; left out while unused */
+  fwd?: { on: boolean; b: string };
   /** where the camera looks from, when the link was shared with its view */
   view?: SharedView;
 }
@@ -61,6 +64,7 @@ export function getState(withView = false): SavedState {
       pal: c.palette, fill: c.fill, grad: c.gradient, gradA: c.gradA, gradB: c.gradB, gradDir: c.gradDir,
     },
     ...packTile(tile.design),
+    ...(d.redirect.on || d.redirect.base ? { fwd: { on: d.redirect.on, b: d.redirect.base } } : {}),
     ...view,
   };
 }
@@ -107,7 +111,7 @@ export function setState(saved: Partial<SavedState> | null | undefined) {
   if (s.v !== 1 || !Array.isArray(s.content)) throw new Error("bad settings");
   const st = useStudio.getState(), start = useStudio.getInitialState(), d = start.design, l = start.look;
   const content = d.content.map((c, i) => readContent((s.content as unknown[])[i]) ?? c) as Design["content"];
-  const lg = obj(s.logo), L = obj(s.clogo), sc = obj(s.colors), mod = obj(s.mod);
+  const lg = obj(s.logo), L = obj(s.clogo), sc = obj(s.colors), mod = obj(s.mod), fwd = obj(s.fwd);
   const design: Design = {
     content,
     mode: oneOf(s.mode, ["3qr", "2qr_wall", "2qr_logo"] as Mode[], d.mode),
@@ -135,6 +139,7 @@ export function setState(saved: Partial<SavedState> | null | undefined) {
       views: Array.isArray(L.views) ? [0, 1, 2].filter((v) => (L.views as unknown[]).includes(v)) : d.centerLogo.views,
       image: readImage(L.img),
     },
+    redirect: { on: fwd.on === true, base: str(fwd.b, d.redirect.base).slice(0, MAX_BASE) },
   };
   const q = obj(s.tile), q0 = start.tile.design, qc = Array.isArray(q.c) ? q.c : [];
   const tile: TileDesign = {

@@ -4,7 +4,7 @@ import { Field, Note, Panel, buttonClass, inputClass } from "@/components/Panel"
 import { Info } from "@/components/Info";
 import { bitsFromImage, centerLogoOverlay, LOGO_FONTS, type CenterLogo, type CenterStyle } from "@/lib/centerLogo";
 import { loadImage } from "@/lib/loadImage";
-import { encodeContent } from "@/lib/content";
+import { payload } from "@/lib/solve";
 import { qrMatrix, qrVersion } from "@/lib/qr";
 import { t, useT } from "@/i18n";
 
@@ -29,7 +29,7 @@ function Preview({ L }: { L: CenterLogo }) {
   const design = useStudio((s) => s.design);
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const cv = canvas.current!, g = cv.getContext("2d")!, text = encodeContent(design.content[0].type, design.content[0].fields) || "QR";
+    const cv = canvas.current!, g = cv.getContext("2d")!, text = payload(design, 0) || "QR";
     let M: Uint8Array;
     try {
       M = qrMatrix(text, Math.max(1, design.version || qrVersion(text, design.level)), design.level);
@@ -46,7 +46,7 @@ function Preview({ L }: { L: CenterLogo }) {
         g.fillStyle = inLogo ? "#1f6feb" : "#111";
         g.fillRect((n - 1 - r + 2) * s, (c + 2) * s, Math.ceil(s), Math.ceil(s));
       }
-  }, [L, design.content, design.version, design.level]);
+  }, [L, design]);
   return <canvas ref={canvas} width={120} height={120} aria-label={t("Logo 預覽")} className="size-30 flex-none rounded border border-rule [image-rendering:pixelated]" />;
 }
 

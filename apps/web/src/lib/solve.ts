@@ -4,6 +4,7 @@ import { qrMatrix, qrVersion } from "./qr";
 import { encodeContent } from "./content";
 import { imageToSide, sideLogoImage } from "./sideLogo";
 import { centerLogoOverlay, logoErrorMessage } from "./centerLogo";
+import { forwardTarget, readBase, shortLink } from "./redirect";
 import { msg, UserError, type Message } from "@/i18n/message";
 
 export interface Prepared {
@@ -11,10 +12,16 @@ export interface Prepared {
   links: string[];
 }
 
-/** the text a view's content encodes */
-export function payload(design: Design, i: number): string {
+/** what a view opens in the end */
+export function content(design: Design, i: number): string {
   const c = design.content[i];
   return encodeContent(c.type, c.fields);
+}
+
+/** the text a view's code holds: its content, or the short address that forwards to it (redirect.ts) */
+export function payload(design: Design, i: number): string {
+  const text = content(design, i), base = design.redirect.on ? readBase(design.redirect.base) : null;
+  return base && forwardTarget(text, base) ? shortLink(base, i) : text;
 }
 
 /**
@@ -25,6 +32,7 @@ export function prepare(design: Design): Prepared {
   const views = design.mode === "3qr" ? 3 : 2;
   const links = Array.from({ length: views }, (_, i) => payload(design, i));
   if (links.some((l) => !l)) throw new UserError(msg("請先填好每個方向的內容。"));
+  if (design.redirect.on && !readBase(design.redirect.base)) throw new UserError(msg("請先填好「可改內容的連結」裡的網站網址，或關掉這個選項。"));
   let version: number;
   try {
     version = Math.max(...links.map((l) => qrVersion(l, design.level)));
