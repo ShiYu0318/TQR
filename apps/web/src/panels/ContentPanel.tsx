@@ -5,6 +5,7 @@ import { CONTENT_TYPES, encodeContent, payloadPreview, type FieldDef } from "@/l
 import { sideLogoImage, type LogoKind } from "@/lib/sideLogo";
 import { Field, Labelled, Note, Panel, inputClass } from "@/components/Panel";
 import { Info } from "@/components/Info";
+import { ScenarioPicker } from "@/components/ScenarioPicker";
 import { contentBudget, timeText } from "@/lib/budget";
 import { say } from "@/i18n/message";
 import { t, useT } from "@/i18n";
@@ -104,6 +105,7 @@ export function ContentPanel() {
 
   return (
     <Panel id="content" title="內容" side="left">
+      <ScenarioPicker names={VIEW_NAMES} />
       <Field label="三個方向放什麼" htmlFor="modeSel" inline={false}>
         <select id="modeSel" className={inputClass} value={design.mode} onChange={(e) => setDesign({ mode: e.target.value as Mode })}>
           <option value="3qr">{t("3 個 QR")}</option>
