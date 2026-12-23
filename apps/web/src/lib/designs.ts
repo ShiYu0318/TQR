@@ -7,7 +7,7 @@ import { contentTitle } from "./content";
 import { getState, setState, type SavedState } from "./share";
 import { cancelGenerate, generate, showResult } from "./actions";
 import { currentId, setCurrent } from "./current";
-import { indexedDbStore, memoryStore, type DesignRecord, type DesignStore } from "./designStore";
+import { openStore, type DesignRecord, type DesignStore } from "./designStore";
 
 export type { DesignRecord } from "./designStore";
 export { currentId } from "./current";
@@ -22,12 +22,10 @@ export function useStore(store: DesignStore) {
 }
 
 export function designStore(): Promise<DesignStore> {
-  storeReady ??= (typeof indexedDB === "undefined" ? Promise.resolve(memoryStore()) : indexedDbStore().catch(() => memoryStore())).then(
-    async (store) => {
-      await moveOldList(store);
-      return store;
-    },
-  );
+  storeReady ??= openStore().then(async (store) => {
+    await moveOldList(store);
+    return store;
+  });
   return storeReady;
 }
 
@@ -40,7 +38,7 @@ async function moveOldList(store: DesignStore) {
       const item = list[i];
       if (item?.state) await store.put({ id: newId(), name: String(item.name || t("未命名")), state: item.state, thumb: null, result: null, created: now - i, updated: now - i });
     }
-    localStorage.removeItem(OLD_LIST);
+    if (store.durable) localStorage.removeItem(OLD_LIST); // a store in memory would lose them
   } catch {
     /* nothing to move */
   }

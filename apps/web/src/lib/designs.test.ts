@@ -86,7 +86,10 @@ describe("my designs", () => {
   });
   it("moves the old plain list over once", async () => {
     memory.set("tqr.saved", JSON.stringify([{ name: "old one", state: getState() }]));
-    useStore(memoryStore()); // a fresh store runs the move on first use
+    useStore(memoryStore()); // a store that will not last must not take the only copy
+    await listDesigns();
+    expect(memory.has("tqr.saved")).toBe(true);
+    useStore({ ...memoryStore(), durable: true });
     const { designStore } = await import("./designs");
     await designStore();
     const list = await listDesigns();
