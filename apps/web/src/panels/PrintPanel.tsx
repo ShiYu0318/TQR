@@ -5,6 +5,8 @@ import { QUIET, standSize } from "@/lib/export/stand";
 import { Field, Label, Labelled, Note, Panel, inputClass } from "@/components/Panel";
 import { Term } from "@/components/Info";
 import { CASING_MM, PANEL_MM, PROCESSES, PROCESS_IDS, printChecks, sculptureShape, smallestModule, tileShape, type ProcessId } from "@/lib/print";
+import { contentBudget } from "@/lib/budget";
+import { PRESETS, PRESET_IDS, applyPreset, isActive } from "@/lib/presets";
 import { TILE } from "@/lib/tile";
 import { t, useT } from "@/i18n";
 import { say } from "@/i18n/message";
@@ -31,6 +33,7 @@ export function PrintPanel() {
   const smallest = shape && smallestModule(shape, process);
   return (
     <Panel id="print" title="列印" side="right">
+      {model === "sil" && <Presets />}
       <Field
         label="製程"
         htmlFor="process"
@@ -148,6 +151,59 @@ export function PrintPanel() {
         </div>
       )}
     </Panel>
+  );
+}
+
+/** ready-made combinations for a use, each with the size and scanning distance it gives the current content */
+function Presets() {
+  const design = useStudio((s) => s.design);
+  const moduleMm = useStudio((s) => s.moduleMm);
+  const print = useStudio((s) => s.print);
+  const busy = useStudio((s) => s.busy);
+  return (
+    <div className="flex flex-col gap-1.5 border-b border-rule pb-2.5">
+      <Labelled
+        topic="快速設定"
+        info={
+          <>
+            <p>{t("一次設好尺寸、連接方式、支架、容錯預算和製程，內容不變。按鈕上的數字是邊長（不含底座）和掃描距離。")}</p>
+            {PRESET_IDS.map((id) => (
+              <Term key={id} name={t(PRESETS[id].name)}>
+                {t(PRESETS[id].about)}
+              </Term>
+            ))}
+            <Term name={t("為什麼沒有鑰匙圈")}>
+              {t("縮到 3、4 公分，支架只剩約 0.3 mm，很難印。就算印出來，也要背光、從兩三公尺外用長焦鏡頭才掃得到，拿在手上掃不了。")}
+            </Term>
+          </>
+        }
+      >
+        <Label>{t("快速設定")}</Label>
+      </Labelled>
+      <div className="grid grid-cols-3 gap-1.5" id="presets">
+        {PRESET_IDS.map((id) => {
+          const p = PRESETS[id], b = contentBudget({ ...design, ...p.design }, p.moduleMm);
+          return (
+            <button
+              key={id}
+              type="button"
+              data-preset={id}
+              disabled={busy}
+              aria-pressed={isActive(id, { design, moduleMm, print })}
+              onClick={() => applyPreset(id)}
+              className="pointer-coarse:min-h-10 flex min-w-0 cursor-pointer flex-col items-center gap-0.5 rounded-md border border-rule bg-sunk px-1 py-1.5 text-[12.5px] text-ink hover:border-accent aria-pressed:border-accent aria-pressed:text-accent disabled:cursor-wait disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              {t(p.name)}
+              {b && b.needed !== null && (
+                <span className="font-mono text-[10.5px] whitespace-nowrap text-muted tabular-nums">
+                  {b.sizeCm.toFixed(1)} cm, {(b.distanceCm / 100).toFixed(1).replace(".0", "")} m
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
