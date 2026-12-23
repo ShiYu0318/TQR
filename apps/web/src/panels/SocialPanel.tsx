@@ -70,7 +70,9 @@ export function SocialPanel() {
     setNote(null);
     setShare(0);
     try {
-      const c = await makeClip({ settings: clip, onProgress: setShare, signal: mine.signal });
+      // starting an encoder can take seconds and cannot be interrupted, so cancelling does not wait for it
+      const cancelled = new Promise<never>((_, rej) => mine.signal.addEventListener("abort", () => rej(mine.signal.reason)));
+      const c = await Promise.race([cancelled, makeClip({ settings: clip, onProgress: (x) => mine.signal.aborted || setShare(x), signal: mine.signal })]);
       setMade({ clip: c, url: URL.createObjectURL(c.cover ?? c.blob) });
     } catch (e) {
       setNote(mine.signal.aborted ? { text: msg("已取消。") } : { text: errorText(e), bad: true });
