@@ -4,7 +4,7 @@ import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useCompact } from "@/lib/compact";
-import { slantZoom, type Box } from "@/lib/framing";
+import { slantZoom, type Box } from "@/lib/slantZoom";
 import { useStudio } from "@/store";
 
 interface Props {

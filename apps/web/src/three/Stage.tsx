@@ -6,7 +6,7 @@ import { placeholder } from "@/lib/solve";
 import { Backdrop } from "./Backdrop";
 import { CameraRig } from "./CameraRig";
 import { casingWall, standFor } from "@/lib/extras";
-import type { Box } from "@/lib/framing";
+import type { Box } from "@/lib/slantZoom";
 import { Extras } from "./Extras";
 import { Sculpture } from "./Sculpture";
 import { Tile, tileFootprint } from "./Tile";
