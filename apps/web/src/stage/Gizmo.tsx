@@ -54,9 +54,10 @@ export function Gizmo() {
       if (k === key.current && !force) return;
       key.current = k;
       const dpr = Math.min(3, window.devicePixelRatio || 1);
-      if (cv.width !== S * dpr) cv.width = cv.height = S * dpr;
+      const px = Math.round((cv.clientWidth || S) * dpr); // drawn in S units at whatever size the layout gives it
+      if (cv.width !== px) cv.width = cv.height = px;
       inv.copy(q).invert();
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.setTransform(px / S, 0, 0, px / S, 0, 0);
       g.clearRect(0, 0, S, S);
       if (hover.current !== null) {
         g.fillStyle = "rgba(255,255,255,.08)"; // Blender-style hover disc
@@ -142,7 +143,10 @@ export function Gizmo() {
     };
     const hit = (ev: PointerEvent | MouseEvent) => {
       const r = cv.getBoundingClientRect(), x = ((ev.clientX - r.left) * S) / r.width, y = ((ev.clientY - r.top) * S) / r.height;
-      return hits.current.find((e) => Math.hypot(e.sx - x, e.sy - y) <= 11) ?? null;
+      const gap = (e: Drawn) => Math.hypot(e.sx - x, e.sy - y), on = hits.current.find((e) => gap(e) <= 11);
+      if (on || !matchMedia("(pointer: coarse)").matches) return on ?? null;
+      const near = hits.current.filter((e) => gap(e) <= 16).sort((a, b) => gap(a) - gap(b)); // a fingertip is less exact
+      return near[0] ?? null;
     };
     const onMove = (ev: PointerEvent) => {
       const h = hit(ev), label = h ? h.label : "";
@@ -184,7 +188,7 @@ export function Gizmo() {
       role="img"
       aria-label={t("三軸方向儀：點一個軸的端點切換到那個方向")}
       title={t("點一個軸的端點切換到那個方向")}
-      className="size-22 self-center touch-none"
+      className="size-22 self-center touch-none max-[900px]:size-32"
     />
   );
 }

@@ -80,10 +80,20 @@ select {
   .area-bottom { height: auto; }
 }
 
+/* one column, full screen: the view takes what the controls leave, and the whole scrolls when that is too little */
+@media (max-width: 900px) {
+  .stage:fullscreen, .stage.maxi { overflow-y: auto; }
+  .stage:fullscreen .stage-view, .stage.maxi .stage-view { flex: 1 0 45vh; aspect-ratio: auto; }
+}
+
 /* clean view: the eye stays hidden until the pointer moves over the stage */
 .stage.clean .eye-button { opacity: 0; pointer-events: none; }
 .stage.clean.hot .eye-button,
 .stage.clean .eye-button:focus-visible { opacity: 1; pointer-events: auto; }
+/* no hovering pointer to bring it back: the eye stays */
+@media (hover: none) {
+  .stage.clean .eye-button { opacity: 1; pointer-events: auto; }
+}
 @media (prefers-reduced-motion: reduce) {
   .stage * { transition: none !important; }
 }
