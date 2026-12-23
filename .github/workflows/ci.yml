@@ -41,7 +41,5 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       - run: sudo apt-get update && sudo apt-get install -y libzbar0
-      - run: pip install -r requirements.txt && pip install -e .
-      - run: python -m tqr.qrstruct
-      - run: python tests/test_center_logo.py
-      - run: python tests/test_stl_export.py
+      - run: pip install -r requirements.txt && pip install -e ".[dev]"
+      - run: pytest tests
