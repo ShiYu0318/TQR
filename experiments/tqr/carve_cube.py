@@ -69,9 +69,9 @@ def try_decode(mat, scale=10):
 
 # ---- 3 short links (use bit.ly-style short strings so the QR stays small) ----
 links = [
-    "https://s.gd/aaa1",   # -> "front"
-    "https://s.gd/bbb2",   # -> "top"
-    "https://s.gd/ccc3",   # -> "side"
+    "https://s.gd/aaa1",   # -> top
+    "https://s.gd/bbb2",   # -> front
+    "https://s.gd/ccc3",   # -> side
 ]
 
 mats = []
@@ -84,7 +84,7 @@ for link in links:
 
 N = max(m.shape[0] for m in mats)
 # ensure room for a quiet zone-ish pad; use the max size directly (already includes border=0)
-Tx, Ty, Tz = [pad_to(m, N) for m in mats]
+Tz, Ty, Tx = [pad_to(m, N) for m in mats]    # top, front, side
 print("Unified canvas size N =", N)
 
 # ---- space carving: voxel allowed only if all three rays are 'black' there ----
@@ -120,19 +120,19 @@ def error_report(name, target, proj):
           f"error_rate={err_rate*100:.1f}%   white_violations={white_violated} (should be 0)")
     return err_rate
 
-er_z = error_report("Z/top   (link2)", Tz, Pz)
-er_y = error_report("Y/front (link1)", Ty, Py)
-er_x = error_report("X/side  (link3)", Tx, Px)
+er_z = error_report("Z/top   (link 1)", Tz, Pz)
+er_y = error_report("Y/front (link 2)", Ty, Py)
+er_x = error_report("X/side  (link 3)", Tx, Px)
 
 # ---- try actually decoding the resulting projections ----
 print("\n--- Attempting to decode carved projections with a real QR reader ---")
-for name, proj, orig_link in [("front(Y)", Py, links[0]), ("top(Z)", Pz, links[1]), ("side(X)", Px, links[2])]:
+for name, proj, orig_link in [("top(Z)", Pz, links[0]), ("front(Y)", Py, links[1]), ("side(X)", Px, links[2])]:
     render_png(proj, FIGURES / f"carved_{name}.png")
     res = try_decode(proj)
     print(f"{name}: decoded={res}  (expected {orig_link})")
 
 # also confirm the ORIGINAL uncarved QR codes decode fine (sanity check on our pipeline)
 print("\n--- Sanity check: original QR codes decode correctly on their own ---")
-for name, mat, orig_link in [("orig_front", Ty, links[0]), ("orig_top", Tz, links[1]), ("orig_side", Tx, links[2])]:
+for name, mat, orig_link in [("orig_top", Tz, links[0]), ("orig_front", Ty, links[1]), ("orig_side", Tx, links[2])]:
     res = try_decode(mat)
     print(f"{name}: decoded={res} (expected {orig_link})")
