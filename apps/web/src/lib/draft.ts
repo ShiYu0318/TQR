@@ -47,7 +47,7 @@ export function keepDraft(): () => void {
     }
   };
   const stop = useStudio.subscribe((s, prev) => {
-    if (s.design === prev.design && s.look === prev.look && s.model === prev.model && s.moduleMm === prev.moduleMm && s.openDesign === prev.openDesign) return;
+    if (s.design === prev.design && s.look === prev.look && s.model === prev.model && s.moduleMm === prev.moduleMm && s.tile.design === prev.tile.design && s.openDesign === prev.openDesign) return;
     clearTimeout(timer);
     timer = setTimeout(write, WAIT_MS);
   });

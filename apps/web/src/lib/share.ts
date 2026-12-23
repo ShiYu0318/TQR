@@ -6,6 +6,7 @@ import type { Level, Mode } from "@tqr/tri-core";
 import { CONTENT_TYPES, type Values } from "./content";
 import { LOGO_FONTS, type CenterLogo } from "./centerLogo";
 import type { LogoKind } from "./sideLogo";
+import { TILE_LIMITS, type TileDesign } from "./tile";
 import { msg } from "@/i18n/message";
 import { BACKDROPS, GRADIENTS, PIECE_PALETTES, THEMES, type Colors } from "@/three/palette";
 
@@ -39,13 +40,15 @@ export interface SavedState {
     model: string; finder: string; dark: string; light: string; base: string; bridge: string; strut: string; main: string;
     pal: string; fill: Colors["fill"]; grad: string; gradA: string; gradB: string; gradDir: Colors["gradDir"];
   };
+  /** the five-view tile, when it is not the demo */
+  tile?: { c: { t: string; f: Values }[]; ec: Level; ver: number; h: number; b: number };
   /** where the camera looks from, when the link was shared with its view */
   view?: SharedView;
 }
 
 /** the settings on screen; with `withView`, also where the camera looks from */
 export function getState(withView = false): SavedState {
-  const { model, design: d, look: l, moduleMm, camera } = useStudio.getState(), c = l.colors, { image, ...clogo } = d.centerLogo;
+  const { model, design: d, look: l, moduleMm, camera, tile } = useStudio.getState(), c = l.colors, { image, ...clogo } = d.centerLogo;
   const view = withView ? { view: { az: +live.azimuth.toFixed(1), el: +live.elevation.toFixed(1), cm: Math.round(camera.distanceCm) } } : {};
   return {
     v: 1, model, mode: d.mode, content: d.content.map((x) => ({ t: x.type, f: x.fields })), ec: d.level, ver: String(d.version),
@@ -57,9 +60,15 @@ export function getState(withView = false): SavedState {
       model: c.model, finder: c.finder, dark: c.dark, light: c.light, base: c.base, bridge: c.bridge, strut: c.strut, main: c.main,
       pal: c.palette, fill: c.fill, grad: c.gradient, gradA: c.gradA, gradB: c.gradB, gradDir: c.gradDir,
     },
+    ...packTile(tile.design),
     ...view,
   };
 }
+
+const packTile = (d: TileDesign): Pick<SavedState, "tile"> =>
+  JSON.stringify(d) === JSON.stringify(useStudio.getInitialState().tile.design)
+    ? {}
+    : { tile: { c: d.content.map((x) => ({ t: x.type, f: x.fields })), ec: d.level, ver: d.version, h: d.height, b: d.border } };
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const oneOf = <T>(v: unknown, options: readonly T[], fallback: T): T => (options.includes(v as T) ? (v as T) : fallback);
@@ -127,6 +136,14 @@ export function setState(saved: Partial<SavedState> | null | undefined) {
       image: readImage(L.img),
     },
   };
+  const q = obj(s.tile), q0 = start.tile.design, qc = Array.isArray(q.c) ? q.c : [];
+  const tile: TileDesign = {
+    content: q0.content.map((c, i) => readContent(qc[i]) ?? c),
+    level: oneOf(q.ec, ["L", "M", "Q", "H"] as Level[], q0.level),
+    version: int(q.ver, 0, TILE_LIMITS.version, q0.version),
+    height: int(q.h, ...TILE_LIMITS.height, q0.height),
+    border: int(q.b, ...TILE_LIMITS.border, q0.border),
+  };
   const colors: Colors = { ...l.colors };
   (["model", "finder", "dark", "light", "base", "bridge", "strut", "main", "gradA", "gradB"] as const).forEach((k) => {
     const c = sc[k];
@@ -137,6 +154,7 @@ export function setState(saved: Partial<SavedState> | null | undefined) {
   colors.gradient = sc.grad === "custom" ? "custom" : keyOf(sc.grad, GRADIENTS, colors.gradient);
   colors.gradDir = oneOf(sc.gradDir, ["up", "lr", "fb", "diag"] as Colors["gradDir"][], colors.gradDir);
   st.setDesign(design);
+  st.setTile({ design: tile, typed: start.tile.typed });
   useStudio.setState({ typed: start.typed }); // what was typed belongs to the design being replaced
   st.setLook({
     colors,
@@ -216,9 +234,20 @@ export async function decodeShare(token: string): Promise<SavedState> {
   throw new Error("not a share token");
 }
 
-/** a link to this page that opens the settings on screen (and the camera view, with `withView`) */
+/**
+ * What a link carries: the model on screen. The other model's texts stay behind, since the sender does not see them (they
+ * may hold a password) and the receiver starts from the defaults there.
+ */
+export function sharedState(withView = false): SavedState {
+  const { tile, ...s } = getState(withView);
+  if (s.model === "sil") return s;
+  const content = useStudio.getInitialState().design.content.map((x) => ({ t: x.type, f: x.fields }));
+  return { ...s, content, ...(tile && { tile }) };
+}
+
+/** a link to this page that opens the model on screen (and the camera view, with `withView`) */
 export async function shareLink(withView = false): Promise<string> {
-  return location.href.split("#")[0] + "#" + (await encodeShare(getState(withView)));
+  return location.href.split("#")[0] + "#" + (await encodeShare(sharedState(withView)));
 }
 
 /**
