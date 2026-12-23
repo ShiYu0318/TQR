@@ -5,10 +5,10 @@ import { Stage } from "@/three/Stage";
 import { cmToSlider, sliderToCm } from "@/three/live";
 import { RightColumn } from "./RightColumn";
 import { ControlBar } from "./ControlBar";
+import { BusyOverlay } from "./BusyOverlay";
 import { Hint } from "./Hint";
 import { live, subscribeLive } from "@/three/live";
 import { scheduleScan } from "@/lib/scan";
-import { useT } from "@/i18n";
 
 /**
  * The 3D view with its overlays. Owns three behaviours of the stage as a whole:
@@ -19,8 +19,6 @@ import { useT } from "@/i18n";
 export function StageView() {
   const box = useRef<HTMLDivElement>(null);
   const clean = useStudio((s) => s.clean);
-  const busy = useStudio((s) => s.busy);
-  const t = useT();
   const setClean = useStudio((s) => s.setClean);
   const [fullscreen, setFullscreen] = useState(false);
   const [maxi, setMaxi] = useState(false);
@@ -141,11 +139,7 @@ export function StageView() {
       className={`stage area-stage relative min-h-0 min-w-0 overflow-hidden rounded-lg border border-rule bg-sunk max-[900px]:aspect-square ${clean ? "clean" : ""} ${hot ? "hot" : ""} ${maxi ? "!fixed inset-0 z-50 rounded-none! border-0!" : ""} [&:fullscreen]:rounded-none [&:fullscreen]:border-0`}
     >
       <Stage />
-      {busy && (
-        <div className="absolute inset-0 z-3 flex items-center justify-center bg-[rgba(13,17,23,.65)] font-mono text-sm text-ink" role="status">
-          {t("生成中…")}
-        </div>
-      )}
+      <BusyOverlay />
       <Hint />
       <ControlBar />
       <RightColumn fullscreen={fullscreen || maxi} onFullscreen={toggleFullscreen} onHide={toggleClean} />

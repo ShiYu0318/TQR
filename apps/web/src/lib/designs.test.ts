@@ -7,6 +7,7 @@ import { currentId, deleteDesign, duplicateDesign, exportAll, importText, listDe
 import { getState } from "./share";
 
 vi.mock("./actions", () => ({
+  cancelGenerate: vi.fn(),
   generate: vi.fn(async () => {}),
   showResult: vi.fn((result: Result, links: string[]) => useStudio.getState().setResult(result, links, useStudio.getState().design)),
 }));

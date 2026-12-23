@@ -40,7 +40,6 @@ function Thumb({ src }: { src: string | null }) {
 export function DesignsPanel() {
   useT();
   const lang = useStudio((s) => s.lang);
-  const busy = useStudio((s) => s.busy);
   const [items, setItems] = useState<DesignRecord[]>([]);
   const [current, setCurrent] = useState<string | null>(currentId);
   const [durable, setDurable] = useState(true);
@@ -148,7 +147,7 @@ export function DesignsPanel() {
           </PanelIcon>
           <span>{open ? t("另存新的") : t("儲存目前設計")}</span>
         </button>
-        <button type="button" id="newDesign" className={`${buttonClass} flex-none`} onClick={start} disabled={busy}>
+        <button type="button" id="newDesign" className={`${buttonClass} flex-none`} onClick={start}>
           {t("新設計")}
         </button>
       </div>
@@ -182,7 +181,7 @@ export function DesignsPanel() {
                   {d.result ? " · " + t("含模型") : ""}
                 </span>
                 <div className="flex flex-wrap gap-1">
-                  <button type="button" className={small} disabled={busy} onClick={() => void load(d)}>
+                  <button type="button" className={small} onClick={() => void load(d)}>
                     {t("開啟")}
                   </button>
                   <button type="button" className={small} onClick={() => setRenaming({ id: d.id, name: d.name })}>

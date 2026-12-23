@@ -92,6 +92,10 @@ interface State {
   moduleMm: Record<Model, number>;
   viewRequest: ViewRequest;
   busy: boolean;
+  /** when the current generation started (ms) */
+  busySince: number;
+  /** the design on screen would take long to generate and waits for the viewer to start it */
+  ask: boolean;
   /** what the last generation has to say, if anything */
   message: Message | null;
   scan: Scan;
@@ -144,6 +148,8 @@ export const useStudio = create<State>()(
       moduleMm: { sil: 3, tile: 5 },
       viewRequest: { azimuth: 0, elevation: 0, distanceCm: 600, id: 0 },
       busy: false,
+      busySince: 0,
+      ask: false,
       message: null,
       scan: { ready: false, text: null, key: null, reason: "" },
       found: { sil: [], tile: [] },
@@ -165,10 +171,10 @@ export const useStudio = create<State>()(
       setLook: (patch) => set((s) => ({ look: { ...s.look, ...patch } })),
       setCamera: (patch) => set((s) => ({ camera: { ...s.camera, ...patch } })),
       setModuleMm: (model, mm) => set((s) => ({ moduleMm: { ...s.moduleMm, [model]: Math.max(1, Math.min(20, mm)) } })),
-      setResult: (result, links = [], design = null) => set({ result, links, generatedWith: design }),
+      setResult: (result, links = [], design = null) => set({ result, links, generatedWith: design, ask: false }),
       requestView: (azimuth, elevation, distanceCm) =>
         set((s) => ({ viewRequest: { azimuth, elevation, distanceCm, id: s.viewRequest.id + 1 } })),
-      setBusy: (busy, message = null) => set({ busy, message }),
+      setBusy: (busy, message = null) => set({ busy, message, ask: false, ...(busy ? { busySince: Date.now() } : {}) }),
       setScan: (scan) => set({ scan }),
       markFound: (model, key) =>
         set((s) => (s.found[model].includes(key) ? s : { found: { ...s.found, [model]: [...s.found[model], key] } })),
