@@ -8,7 +8,7 @@ import { tap } from "./ControlBar";
 export function StaleBadge() {
   const stale = useStale();
   const { busy, start } = useRun();
-  const clean = useStudio((s) => s.clean);
+  const clean = useStudio((s) => s.clean || s.display);
   const t = useT();
   if (!stale || clean) return null;
   return (

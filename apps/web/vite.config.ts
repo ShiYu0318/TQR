@@ -86,8 +86,8 @@ export default defineConfig(({ mode }) => {
                     priority: 25,
                   },
                   { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 20 },
-                  // manifold stays out: it loads only when a mesh is exported
-                  { name: "vendor", test: /node_modules[\\/](?!manifold-3d)/, priority: 10 },
+                  // manifold and the video and GIF encoders stay out: they load only when a file is made
+                  { name: "vendor", test: /node_modules[\\/](?!manifold-3d|mediabunny|gifenc)/, priority: 10 },
                 ],
               },
             },

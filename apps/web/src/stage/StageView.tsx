@@ -8,6 +8,7 @@ import { ControlBar } from "./ControlBar";
 import { BusyOverlay } from "./BusyOverlay";
 import { Hint, ScanAnnouncer } from "./Hint";
 import { StaleBadge } from "./StaleBadge";
+import { DisplayMode } from "./DisplayMode";
 import { live, subscribeLive } from "@/three/live";
 import { scheduleScan } from "@/lib/scan";
 import { maxDistance } from "@/lib/useMaxDistance";
@@ -23,7 +24,8 @@ import { useRun } from "@/lib/useRun";
 export function StageView() {
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<HTMLDivElement>(null);
-  const clean = useStudio((s) => s.clean);
+  const display = useStudio((s) => s.display);
+  const clean = useStudio((s) => s.clean) || display;
   const { busy } = useRun();
   const setClean = useStudio((s) => s.setClean);
   const [fullscreen, setFullscreen] = useState(false);
@@ -86,8 +88,12 @@ export function StageView() {
 
   // ---- full screen
   useEffect(() => {
-    const sync = () => setFullscreen(document.fullscreenElement === box.current);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMaxi(false);
+    const sync = () => {
+      const on = document.fullscreenElement === box.current;
+      setFullscreen(on);
+      if (!on) useStudio.setState({ display: false });
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && (setMaxi(false), useStudio.setState({ display: false }));
     document.addEventListener("fullscreenchange", sync);
     document.addEventListener("keydown", esc);
     return () => {
@@ -108,6 +114,16 @@ export function StageView() {
       setMaxi(true); // blocked (e.g. inside a sandboxed frame): fill the window instead
     }
   };
+
+  // ---- the display mode always fills the screen
+  const leave = async () => {
+    useStudio.setState({ display: false });
+    setMaxi(false);
+    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+  };
+  useEffect(() => {
+    if (display && !document.fullscreenElement) void toggleFullscreen();
+  }, [display]);
 
   // ---- zoom = camera distance
   useEffect(() => {
@@ -156,13 +172,14 @@ export function StageView() {
       {/* one column: a square view, the controls in the flow under it */}
       <div ref={view} className="stage-view absolute inset-0 max-[900px]:relative max-[900px]:inset-auto max-[900px]:aspect-square max-[900px]:w-full max-[900px]:flex-none max-[900px]:scroll-mt-2">
         <Stage />
-        <Hint />
+        {!display && <Hint />}
         <StaleBadge />
         <ScanAnnouncer />
       </div>
       <BusyOverlay />
       <ControlBar />
-      <RightColumn fullscreen={fullscreen || maxi} onFullscreen={toggleFullscreen} onHide={toggleClean} />
+      {display && <DisplayMode onExit={() => void leave()} />}
+      {!display && <RightColumn fullscreen={fullscreen || maxi} onFullscreen={toggleFullscreen} onHide={toggleClean} />}
     </div>
   );
 }

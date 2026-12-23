@@ -9,6 +9,7 @@ import * as scanner from "./three/Scanner";
 import { openSharedHash } from "./lib/share";
 import { reopen } from "./lib/actions";
 import { keepDraft, restoreDraft } from "./lib/draft";
+import { historyKeys, keepHistory } from "./lib/history";
 import { startPwa } from "@/lib/pwa";
 import "./index.css";
 
@@ -19,6 +20,8 @@ Object.assign(window, { __studio: useStudio, __scan: scanNow, __capture: () => s
 restoreDraft();
 await openSharedHash();
 keepDraft();
+keepHistory();
+window.addEventListener("keydown", historyKeys);
 startPwa();
 // a link opened in a tab that already runs the app changes only the hash
 window.addEventListener("hashchange", () => void openSharedHash().then((opened) => opened && reopen()));

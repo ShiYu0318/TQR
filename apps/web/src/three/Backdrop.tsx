@@ -89,6 +89,9 @@ function floorTexture(b: BackdropSpec) {
 const WHITE = new THREE.Color(0xffffff);
 const FLOOR_TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(25));
 
+/** puts the floor where it belongs for a camera; set by <Backdrop/> while there is a floor */
+export let placeStudio: ((camera: THREE.Camera) => void) | null = null;
+
 /**
  * Sky, floor and contact shadow. The silhouette sculpture floats, so its floor behaves like a photo studio's: it
  * stays put on screen, seen from 25° above and right under the model, whichever way the model turns. The egg-crate
@@ -117,7 +120,7 @@ export function Backdrop({ backdrop, backlit, floor, model, size, footprint }: P
   const up = useMemo(() => new THREE.Vector3(), []);
   const S = size / 1.25;
 
-  useFrame(() => {
+  const settle = (camera: THREE.Camera) => {
     if (!group.current || !floorMesh.current || !shadowMesh.current) return;
     if (model !== "sil") {
       group.current.quaternion.identity();
@@ -131,6 +134,14 @@ export function Backdrop({ backdrop, backlit, floor, model, size, footprint }: P
     const low = (S / 2) * (Math.abs(up.x) + Math.abs(up.y) + Math.abs(up.z));
     floorMesh.current.position.y = -low - 0.8;
     shadowMesh.current.position.y = -low - 0.4;
+  };
+  useFrame(() => settle(camera));
+  useEffect(() => {
+    placeStudio = (c) => {
+      settle(c);
+      group.current?.updateMatrixWorld(true);
+    };
+    return () => void (placeStudio = null);
   });
 
   if (backlit || !floor) return null;

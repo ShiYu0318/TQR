@@ -7,6 +7,7 @@ import type { SideLogo } from "@/lib/sideLogo";
 import type { CenterLogo } from "@/lib/centerLogo";
 import type { Redirect } from "@/lib/redirect";
 import { DEFAULT_PRINT, type PrintSettings } from "@/lib/print";
+import { DEFAULT_CLIP, readClip, type ClipSettings } from "@/lib/clipSettings";
 import { defaultLang, setLanguage } from "@/i18n";
 import type { Message } from "@/i18n/message";
 import { tileStart, type TileDesign, type TileState } from "@/lib/tile";
@@ -76,7 +77,8 @@ export interface Scan {
 
 export interface Camera {
   distanceCm: number;
-  spin: "v" | "h" | "free" | null;
+  /** "tour" faces each code in turn and waits there, at the pace of `clip` */
+  spin: "v" | "h" | "free" | "tour" | null;
   /** degrees per second */
   spinSpeed: number;
 }
@@ -88,6 +90,8 @@ interface State {
   panels: Record<string, boolean>;
   /** controls hidden from the 3D view */
   clean: boolean;
+  /** the model fills the screen and tours its codes by itself (stage/DisplayMode) */
+  display: boolean;
   design: Design;
   /** per view, what was typed into the content types it had before, so switching back brings it back */
   typed: Record<string, Values>[];
@@ -104,6 +108,8 @@ interface State {
   moduleMm: Record<Model, number>;
   /** printing process and the parts added for printing */
   print: PrintSettings;
+  /** how animations and pictures for social media are made; remembered for this viewer */
+  clip: ClipSettings;
   /** id of the saved design being edited, or null */
   openDesign: string | null;
   /** something the whole page has to say (a shared link opened, ...), shown until dismissed */
@@ -136,6 +142,7 @@ interface State {
   setCamera(patch: Partial<Camera>): void;
   setModuleMm(model: Model, mm: number): void;
   setPrint(patch: Partial<PrintSettings>): void;
+  setClip(patch: Partial<ClipSettings>): void;
   setResult(result: Result | null, links?: string[], design?: Design | null): void;
   requestView(azimuth: number, elevation: number, distanceCm?: number): void;
   setBusy(busy: boolean, message?: Message | null): void;
@@ -153,6 +160,7 @@ export const useStudio = create<State>()(
       model: "sil",
       panels: { content: true },
       clean: false,
+      display: false,
       design: {
         mode: "3qr",
         content: [url("https://s.gd/aaa1"), url("https://s.gd/bbb2"), url("https://s.gd/ccc3")],
@@ -175,6 +183,7 @@ export const useStudio = create<State>()(
       generatedWith: null,
       moduleMm: { sil: 3, tile: 5 },
       print: DEFAULT_PRINT,
+      clip: DEFAULT_CLIP,
       openDesign: null,
       notice: null,
       update: null,
@@ -222,6 +231,7 @@ export const useStudio = create<State>()(
       setCamera: (patch) => set((s) => ({ camera: { ...s.camera, ...patch } })),
       setModuleMm: (model, mm) => set((s) => ({ moduleMm: { ...s.moduleMm, [model]: Math.max(1, Math.min(20, mm)) } })),
       setPrint: (patch) => set((s) => ({ print: { ...s.print, ...patch } })),
+      setClip: (patch) => set((s) => ({ clip: { ...s.clip, ...patch } })),
       setResult: (result, links = [], design = null) => set({ result, links, generatedWith: design, ask: false }),
       requestView: (azimuth, elevation, distanceCm) =>
         set((s) => ({ viewRequest: { azimuth, elevation, distanceCm, id: s.viewRequest.id + 1 } })),
@@ -235,11 +245,11 @@ export const useStudio = create<State>()(
       name: "tqr.studio",
       onRehydrateStorage: () => (s) => setLanguage(s?.lang ?? defaultLang()),
       // per-viewer conveniences only; the design itself travels in share links and saved files
-      partialize: (s) => ({ lang: s.lang, look: { backdrop: s.look.backdrop, floor: s.look.floor } }),
+      partialize: (s) => ({ lang: s.lang, clip: s.clip, look: { backdrop: s.look.backdrop, floor: s.look.floor } }),
       merge: (saved, current) => {
         // open panels saved by earlier versions are ignored: the page always opens with only the content panel open
         const { panels: _ignored, ...p } = (saved ?? {}) as Partial<State>;
-        return { ...current, ...p, look: { ...current.look, ...(p.look ?? {}) } };
+        return { ...current, ...p, clip: readClip(p.clip), look: { ...current.look, ...(p.look ?? {}) } };
       },
     },
   ),

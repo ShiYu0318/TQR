@@ -4,7 +4,7 @@
 var TRI = (function () {
   "use strict";
   var TABLES = null;                       // {rs: {"3H": [[total,data],...]}, align: {"3": [6,22]}}
-  var INF = 1e9;
+  var INF = 1e9, FAR = 0x7fffffff;
 
   function setTables(t) { TABLES = t; }
 
@@ -241,41 +241,73 @@ var TRI = (function () {
     return topv;
   };
 
-  // node-weighted multi-source Dijkstra on the n^3 grid (entering cell c costs costFn(c) + 1)
-  function dijkstraCells(n, sources, costFn) {
-    var N3 = n * n * n, dist = new Float64Array(N3).fill(Infinity), done = new Uint8Array(N3);
-    var h = new Heap(1 << 16), i;
-    for (i = 0; i < sources.length; i++) { dist[sources[i]] = 0; h.push(0, sources[i]); }
-    while (h.n) {
-      var u = h.pop(), du = h.lastKey;
-      if (done[u] || du > dist[u]) continue;
-      done[u] = 1;
-      var z = u % n, y = ((u / n) | 0) % n, x = (u / (n * n)) | 0;
-      var nb = [x > 0 ? u - n * n : -1, x < n - 1 ? u + n * n : -1, y > 0 ? u - n : -1, y < n - 1 ? u + n : -1, z > 0 ? u - 1 : -1, z < n - 1 ? u + 1 : -1];
-      for (var q = 0; q < 6; q++) {
-        var v = nb[q]; if (v < 0 || done[v]) continue;
-        var c = costFn(v); if (c >= INF) continue;
-        var nd = du + c + 1;
-        if (nd < dist[v]) { dist[v] = nd; h.push(nd, v); }
+  // Distances from the solid over the n^3 grid, where entering a cell costs the sum of its three pixel costs + 1. All costs
+  // are small whole numbers, so a circular bucket queue (Dial) replaces a heap. The arrays are kept between searches.
+  function cellSearch(n) {
+    var N3 = n * n * n, n2 = n * n, dist = new Int32Array(N3).fill(FAR), buckets = [], c0, c1, c2;
+    function put(cell, d) { dist[cell] = d; buckets[d & (buckets.length - 1)].push(cell); }
+    function relax(cell, x, y, z, d) {
+      if (dist[cell] <= d + 1) return 0;
+      var nd = d + 1 + c0[x * n + y] + c1[x * n + z] + c2[y * n + z];
+      if (nd >= INF || nd >= dist[cell]) return 0;
+      put(cell, nd);
+      return 1;
+    }
+    return {
+      dist: dist,
+      reset: function (costs) {
+        dist.fill(FAR);
+        c0 = costs[0]; c1 = costs[1]; c2 = costs[2];
+        var longest = 1;                               // the ring must be longer than any single step
+        costs.forEach(function (c) { var m = 0; for (var p = 0; p < n2; p++) if (c[p] < INF && c[p] > m) m = c[p]; longest += m; });
+        var size = 1; while (size <= longest) size *= 2;
+        while (buckets.length < size) buckets.push([]);
+      },
+      // Settle cells in order of distance, starting from `sources`. visit(cell, d) sees each settled cell once;
+      // enough(d) may end the search before distance d. Unfinished distances are forgotten.
+      run: function (sources, visit, enough) {
+        var pending = sources.length, d, i, b;
+        for (i = 0; i < sources.length; i++) put(sources[i], 0);
+        for (d = 0; pending > 0; d++) {
+          b = buckets[d & (buckets.length - 1)];
+          if (!b.length) continue;
+          if (enough(d)) break;
+          for (i = 0; i < b.length; i++) {             // every step is at least 1 long: b does not grow here
+            var u = b[i];
+            pending--;
+            if (dist[u] !== d) continue;               // reached by a shorter way since
+            visit(u, d);
+            var z = u % n, y = ((u / n) | 0) % n, x = (u / n2) | 0;
+            if (x > 0) pending += relax(u - n2, x - 1, y, z, d);
+            if (y > 0) pending += relax(u - n, x, y - 1, z, d);
+            if (z > 0) pending += relax(u - 1, x, y, z - 1, d);
+            if (z < n - 1) pending += relax(u + 1, x, y, z + 1, d);
+            if (y < n - 1) pending += relax(u + n, x, y + 1, z, d);
+            if (x < n - 1) pending += relax(u + n2, x + 1, y, z, d);
+          }
+          b.length = 0;
+        }
+        if (pending > 0) buckets.forEach(function (left) {
+          for (var q = 0; q < left.length; q++) if (dist[left[q]] >= d) dist[left[q]] = FAR;
+          left.length = 0;
+        });
+      },
+      // cells from `at` back to a source over exact distances, lowest index first, so ties do not depend on the search order
+      walkBack: function (at) {
+        var path = [];
+        while (dist[at] > 0) {
+          path.push(at);
+          var z = at % n, y = ((at / n) | 0) % n, x = (at / n2) | 0, want = dist[at] - 1 - c0[x * n + y] - c1[x * n + z] - c2[y * n + z];
+          if (x > 0 && dist[at - n2] === want) at -= n2;
+          else if (y > 0 && dist[at - n] === want) at -= n;
+          else if (z > 0 && dist[at - 1] === want) at -= 1;
+          else if (z < n - 1 && dist[at + 1] === want) at += 1;
+          else if (y < n - 1 && dist[at + n] === want) at += n;
+          else at += n2;
+        }
+        return path;
       }
-    }
-    return dist;
-  }
-
-  // cells from `at` back to a source over exact distances, lowest index first, so ties do not depend on the search order
-  function walkBack(n, dist, costFn, at) {
-    var path = [], n2 = n * n;
-    while (dist[at] > 0) {
-      path.push(at);
-      var z = at % n, y = ((at / n) | 0) % n, x = (at / n2) | 0, want = dist[at] - costFn(at) - 1;
-      if (x > 0 && dist[at - n2] === want) at -= n2;
-      else if (y > 0 && dist[at - n] === want) at -= n;
-      else if (z > 0 && dist[at - 1] === want) at -= 1;
-      else if (z < n - 1 && dist[at + 1] === want) at += 1;
-      else if (y < n - 1 && dist[at + n] === want) at += n;
-      else at += n2;
-    }
-    return path;
+    };
   }
 
   // ------------------------------------------------------------ method: bridge (new)
@@ -315,45 +347,61 @@ var TRI = (function () {
         if (!ost.bad[ok]) { ost.bad[ok] = 1; ost.blkBad[obl]++; }
       }
     }
-    var M = new Uint8Array(N3), inM = new Uint8Array(K + 1), bridges = 0, seeds = 0, rejected = 0, it = 0, tight;
+    var M = new Uint8Array(N3), inM = new Uint8Array(K + 1), bridges = 0, seeds = 0, rejected = 0, tight;
+    // cubes on each ray, so that a path updates the three projections without looking at the whole grid
+    var rays = [new Int32Array(n2), new Int32Array(n2), new Int32Array(n2)];
+    function put(cells, d) {
+      for (var j = 0; j < cells.length; j++) {
+        var e = cells[j], z3 = e % n, y3 = ((e / n) | 0) % n, x3 = (e / n2) | 0;
+        if ((M[e] === 1) === (d > 0)) continue;
+        M[e] = d > 0 ? 1 : 0;
+        rays[0][x3 * n + y3] += d; rays[1][x3 * n + z3] += d; rays[2][y3 * n + z3] += d;
+      }
+    }
     function clearTight() { tight = views.map(function (v) { return new Uint8Array(v.kind === "qr" ? v.budget.length : 1); }); }
     clearTight();
-    function addComp(k2) { var l = compCells[k2]; for (var j = 0; j < l.length; j++) M[l[j]] = 1; inM[k2] = 1; }
+    var search = cellSearch(n), D = search.dist, reach = new Float64Array(K + 1), start = null, unc = new Uint8Array(3 * n2);
+    // start: null = nothing to search from yet, "all" = search again from the whole solid, a list = continue from these cells
     while (true) {
-      it++;
-      var dark = project(M, n);
-      var unc = new Uint8Array(3 * n2), nunc = 0;
+      var nunc = 0;
       for (vi = 0; vi < 3; vi++) for (i = 0; i < n2; i++) {
-        if (req[vi][i] && !dark[vi][i] && !(views[vi].kind === "qr" && views[vi].accepted[i])) { unc[vi * n2 + i] = 1; nunc++; }
+        unc[vi * n2 + i] = req[vi][i] && !rays[vi][i] && !(views[vi].kind === "qr" && views[vi].accepted[i]) ? 1 : 0;
+        nunc += unc[vi * n2 + i];
       }
       if (!nunc) break;
       var gain = new Float64Array(K + 1);
       for (k = 1; k <= K; k++) { if (inM[k]) continue; var g = 0, pl = compPix[k]; for (i = 0; i < pl.length; i++) g += unc[pl[i]]; gain[k] = g; }
-      var options = [], D = null;
-      var anyM = false; for (i = 0; i < N3; i++) if (M[i]) { anyM = true; break; }
-      if (anyM) {
-        var sts = views.map(function (v, j) { return viewState(v, dark[j]); });
-        var costs = views.map(function (v, j) { return pixelCost(v, dark[j], sts[j], tight[j]); });
-        var M0 = M.slice();                              // the state the distances belong to
-        var costFn = function (cell) {
-          if (M0[cell]) return 0;
-          var z2 = cell % n, y2 = ((cell / n) | 0) % n, x2 = (cell / n2) | 0;
-          return costs[0][x2 * n + y2] + costs[1][x2 * n + z2] + costs[2][y2 * n + z2];
-        };
-        var srcs = []; for (i = 0; i < N3; i++) if (M[i]) srcs.push(i);
-        D = dijkstraCells(n, srcs, costFn);
-        var reach = new Float64Array(K + 1).fill(Infinity), best = new Int32Array(K + 1).fill(-1);
-        for (i = 0; i < N3; i++) { var l2 = lab[i]; if (l2 && D[i] < reach[l2]) { reach[l2] = D[i]; best[l2] = i; } }
-        for (k = 1; k <= K; k++) if (!inM[k] && gain[k] > 0 && reach[k] < INF / 10) options.push({s: reach[k] / gain[k], comp: k, cell: best[k]});
+      var options = [];
+      if (start) {
+        if (start === "all") {
+          search.reset(views.map(function (v, j) { return pixelCost(v, rays[j], viewState(v, rays[j]), tight[j]); }));
+          reach.fill(Infinity);
+          start = []; for (i = 0; i < N3; i++) if (M[i]) start.push(i);
+        }
+        // only options within 2.5 x the best score are used: stop once no unseen component can be one of them
+        var ranked = [], at = 0, bestScore = Infinity;
+        for (k = 1; k <= K; k++) if (gain[k] > 0 && reach[k] === Infinity) ranked.push(k);
+        ranked.sort(function (p, q2) { return gain[q2] - gain[p]; });
+        search.run(start, function (cell, d) {
+          var k3 = lab[cell];
+          if (!k3 || d >= reach[k3]) return;
+          reach[k3] = d;
+          if (gain[k3] > 0) bestScore = Math.min(bestScore, d / gain[k3]);
+        }, function (d) {
+          if (bestScore === Infinity) return false;
+          while (at < ranked.length && reach[ranked[at]] < Infinity) at++;
+          return d / Math.max(1, at < ranked.length ? gain[ranked[at]] : 1) > 2.5 * bestScore + 1e-9;
+        });
+        for (k = 1; k <= K; k++) if (gain[k] > 0 && reach[k] < Infinity) options.push({s: reach[k] / gain[k], comp: k, cell: -1});
         // orphan pixels: cheapest reachable cell on their ray
         for (vi = 0; vi < 3; vi++) for (i = 0; i < n2; i++) {
           if (!unc[vi * n2 + i] || cover[vi][i]) continue;
-          var a = (i / n) | 0, b = i % n, bestD = Infinity, bestC = -1;
+          var a = (i / n) | 0, b = i % n, bestD = FAR, bestC = -1;
           for (var t = 0; t < n; t++) {
             var cell = vi === 0 ? (a * n + b) * n + t : (vi === 1 ? (a * n + t) * n + b : (t * n + a) * n + b);
             if (D[cell] < bestD) { bestD = D[cell]; bestC = cell; }
           }
-          if (bestC >= 0 && bestD < INF / 10) options.push({s: bestD, comp: 0, cell: bestC});
+          if (bestC >= 0) options.push({s: bestD, comp: 0, cell: bestC});
         }
         options.sort(function (p, q2) { return p.s - q2.s; });
       }
@@ -361,24 +409,29 @@ var TRI = (function () {
         var bk = -1, bg = 0;
         for (k = 1; k <= K; k++) if (!inM[k] && gain[k] > bg) { bg = gain[k]; bk = k; }
         if (bk < 0) break;
-        addComp(bk); seeds++; clearTight(); continue;
+        put(compCells[bk], 1); inM[bk] = 1; seeds++;
+        // a new seed changes no cost, so the finished search goes on from it, unless closed blocks open again
+        start = start && !tight.some(function (t2) { return t2.indexOf(1) >= 0; }) ? compCells[bk] : "all";
+        clearTight(); continue;
       }
+      start = "all";
       var first = options[0].s, added = 0;
       for (var oi = 0; oi < options.length; oi++) {
         var o = options[oi];
         if (added >= maxAdd || o.s > 2.5 * first + 1e-9) break;
-        var path = walkBack(n, D, costFn, o.cell).filter(function (c2) { return !M[c2]; });
-        for (var pj = 0; pj < path.length; pj++) M[path[pj]] = 1;
+        if (o.comp) { var cl = compCells[o.comp]; for (i = 0; D[cl[i]] !== reach[o.comp];) i++; o.cell = cl[i]; }
+        var path = search.walkBack(o.cell).filter(function (c2) { return !M[c2]; });
+        put(path, 1);
         // a path is priced from the state before it: check again, and take it back if it overran a budget
-        var dk = project(M, n), over = views.map(function (v, j) { return overBudget(v, viewState(v, dk[j])); });
+        var over = views.map(function (v, j) { return overBudget(v, viewState(v, rays[j])); });
         if (over[0] || over[1] || over[2]) {
-          for (pj = 0; pj < path.length; pj++) M[path[pj]] = 0;
+          put(path, -1);
           rejected++;
           over.forEach(function (ob, j) { if (ob) for (var t2 = 0; t2 < ob.length; t2++) if (ob[t2]) tight[j][t2] = 1; });
           continue;
         }
-        for (pj = 0; pj < path.length; pj++) if (!Vf[path[pj]]) bridges++;
-        if (o.comp) addComp(o.comp);
+        for (var pj = 0; pj < path.length; pj++) if (!Vf[path[pj]]) bridges++;
+        if (o.comp) { put(compCells[o.comp], 1); inM[o.comp] = 1; }
         added++;
       }
       if (added) clearTight();                         // otherwise search again without the blocks that ran over

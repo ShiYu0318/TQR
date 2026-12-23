@@ -65,7 +65,7 @@ describe("generate", () => {
     expect(s().result?.n).toBe(25);
   });
   it("asks before a long solve on load, and starts a short one", async () => {
-    s().setContent(0, { type: "url", fields: { url: "https://example.com/" + "a".repeat(120) } });
+    s().setContent(0, { type: "url", fields: { url: "https://example.com/" + "a".repeat(300) } });
     await generate({ ask: true });
     expect(runSolver).not.toHaveBeenCalled();
     expect(s().ask).toBe(true);

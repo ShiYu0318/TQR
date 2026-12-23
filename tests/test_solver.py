@@ -1,5 +1,6 @@
 """Sculpture solver: error budgets, struts against finder patterns, piece count, and the output shared with JavaScript."""
 import json
+import warnings
 
 import numpy as np
 import pytest
@@ -10,7 +11,7 @@ from make_solver_ref import CASES, reference
 from tqr.qr3 import decode_all, to_image
 from tqr.qrstruct import certificate, make_qr, structure
 from tqr.tri import (S6, View, build_views, connect_pieces, evaluate_views, printed_pieces, project, solve_bridge,
-                     solve_strut, strut_fine, strut_views)
+                     solve_free_milp, solve_strut, strut_fine, strut_views)
 
 TRIPLES = [LINKS,
            ["https://pwyhzx", "https://kqmdnv/abcdef", "https://lrtgbo"],
@@ -103,3 +104,19 @@ def test_rotated_sculpture_is_certified():
 def test_output_matches_the_reference_shared_with_javascript():
     ref = json.loads((ROOT / "tests/fixtures/js_ref_solver.json").read_text())
     assert [json.loads(json.dumps(reference(*c))) for c in CASES] == ref
+
+
+def test_milp_reports_a_function_module_no_cube_can_cover():
+    links = ["https://s.gd/aaa1", "https://s.gd/bbb2", "https://s.gd/ccc3"]
+    fine, stuck = build_views(links, "3qr"), build_views(links, "3qr")
+    stuck[1].T = stuck[1].T.copy()
+    r, c = np.argwhere(stuck[0].T & (stuck[0].fclass == 1))[0]
+    stuck[1].T[r] = False                            # every cube on the ray of this finder module needs a dark module here
+    with pytest.warns(RuntimeWarning, match="cannot be covered"):
+        V, info = solve_free_milp(stuck, time_limit=5)
+    assert info["skipped"] > 0 and info["status"] == 2 and not project(V)[0][r, c]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        V, info = solve_free_milp(fine, time_limit=5)
+    assert info["skipped"] == 0 and info["status"] in (0, 1)
+    assert not V.any() or all(e["ok"] for e in evaluate_views(V, fine))

@@ -33,7 +33,7 @@ export function CameraRig({ size, minPolar, maxPolar }: Props) {
   const invalidate = useThree((s) => s.invalidate);
   const narrow = useThree((s) => Math.min(1, s.size.width / Math.max(1, s.size.height))); // an upright screen: fit the width
   const width = useThree((s) => s.size.width), height = useThree((s) => s.size.height);
-  const compact = useCompact(), clean = useStudio((s) => s.clean);
+  const compact = useCompact(), clean = useStudio((s) => s.clean || s.display);
   const bar = compact || clean ? 0 : BAR_PX;
   const controls = useRef<OrbitControlsImpl>(null);
   const distanceCm = useStudio((s) => s.camera.distanceCm);

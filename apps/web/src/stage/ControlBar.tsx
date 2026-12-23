@@ -75,7 +75,7 @@ export function ControlBar() {
   const result = useStudio((s) => s.result);
   const found = useStudio((s) => s.found[model]);
   const markFound = useStudio((s) => s.markFound);
-  const clean = useStudio((s) => s.clean);
+  const clean = useStudio((s) => s.clean || s.display);
   const bar = useRef<HTMLDivElement>(null);
 
   const views = VIEWS[model]; // one array per model, so the camera subscription below is not renewed on every render

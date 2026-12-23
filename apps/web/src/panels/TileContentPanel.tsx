@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { Level } from "@tqr/tri-core";
 import { useStudio } from "@/store";
 import { Field, Labelled, Note, Panel, inputClass } from "@/components/Panel";
+import { ScenarioPicker } from "@/components/ScenarioPicker";
 import { CONTENT_TYPES, encodeContent, payloadPreview } from "@/lib/content";
 import { TILE_LIMITS, TILE_VIEWS, TILE_VIEW_NAMES, type TileDesign } from "@/lib/tile";
 import { tileBudget } from "@/lib/tileSolve";
@@ -27,6 +28,8 @@ function BudgetLine({ design }: { design: TileDesign }) {
   );
 }
 
+const TILE_NAMES = TILE_VIEWS.map((v) => TILE_VIEW_NAMES[v]);
+
 /** QQR content: five views, each with any content type; choosing one also turns the camera to its side. */
 export function TileContentPanel() {
   const design = useStudio((s) => s.tile.design);
@@ -41,6 +44,7 @@ export function TileContentPanel() {
     setTileDesign({ content: design.content.map((x, i) => (i === edit ? { type: x.type, fields: { ...x.fields, [key]: value } } : x)) });
   return (
     <Panel id="content" title="內容" side="left">
+      <ScenarioPicker names={TILE_NAMES} />
       <div className="flex flex-col gap-1">
         <Labelled topic="各方向的內容" info={<p>{t("點一下編輯那個方向，畫面也會轉過去。")}</p>}>
           <span className="text-[12.5px] text-muted">{t("各方向的內容")}</span>

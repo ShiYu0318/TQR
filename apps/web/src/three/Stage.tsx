@@ -12,6 +12,7 @@ import { Tile, tileFootprint } from "./Tile";
 import { publishLive } from "./live";
 import { SpinDriver } from "./SpinDriver";
 import { Scanner } from "./Scanner";
+import { Film } from "./Film";
 import { useT } from "@/i18n";
 
 /** hands the camera to the overlays every frame (see live.ts) */
@@ -55,7 +56,9 @@ export function Stage() {
   const tileModel = useStudio((s) => s.tile.model);
   const tileMm = useStudio((s) => s.moduleMm.tile);
   const strut = useStudio((s) => s.design.strut);
-  const look = useStudio((s) => s.look);
+  const chosen = useStudio((s) => s.look), display = useStudio((s) => s.display);
+  // on display the codes have to read, and only the silhouette does
+  const look = useMemo(() => (display && model === "sil" ? { ...chosen, look: "sil" as const } : chosen), [chosen, display, model]);
   const unconnected = useStudio((s) => s.generatedWith?.method === "free");
   // cylinders and spheres only for unconnected sculptures (they touch along lines or points)
   const shape = !unconnected && (look.shape === "cylinder" || look.shape === "sphere") ? "cube" : look.shape;
@@ -94,6 +97,7 @@ export function Stage() {
       <CameraRig size={size} minPolar={0.001} maxPolar={tile ? Math.PI / 2 - 0.02 : Math.PI - 0.001} />
       <SpinDriver />
       <Scanner backlitForScan={model === "sil" && look.look !== "sil"} modules={tile ? tileModel.n : shown.n} />
+      <Film size={size} />
       <LiveCamera />
       <RedrawOnChange />
     </Canvas>

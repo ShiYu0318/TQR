@@ -5,6 +5,7 @@ import { shareLink } from "@/lib/share";
 import { qrSvg } from "@/lib/qr";
 import { saveBlob } from "@/lib/export/formats";
 import { shareCard } from "@/lib/shareCard";
+import { captureView } from "@/three/Scanner";
 import { live, subscribeLive } from "@/three/live";
 import { t, useT } from "@/i18n";
 import { msg, say, type Message } from "@/i18n/message";
@@ -79,6 +80,15 @@ export function SharePanel() {
     saveBlob(await shareCard(text), "tqr-share.png");
     setNote(msg("已下載分享圖卡 tqr-share.png。"));
   };
+  // the promise goes in unresolved: Safari accepts a picture only when the write starts in the click itself
+  const canCopyPicture = typeof ClipboardItem !== "undefined" && !!navigator.clipboard?.write;
+  const copyPicture = () => {
+    if (!captureView) return setNote(msg("畫面還沒準備好。"));
+    navigator.clipboard.write([new ClipboardItem({ "image/png": captureView() })]).then(
+      () => setNote(msg("已複製目前畫面，可以貼到訊息或文件裡。")),
+      () => setNote(msg("瀏覽器不允許複製圖片，請改用「下載」裡的 PNG（目前畫面）。")),
+    );
+  };
   // the system share sheet (phones, some desktops): the card and the link together when files can be shared
   const canShare = typeof navigator.share === "function";
   const systemShare = async () => {
@@ -114,6 +124,11 @@ export function SharePanel() {
           </button>
         )}
       </div>
+      {canCopyPicture && (
+        <button type="button" id="copyPicture" className={buttonClass} onClick={copyPicture}>
+          {t("複製目前畫面")}
+        </button>
+      )}
       <label className="flex cursor-pointer items-start gap-2 text-[12.5px] leading-snug">
         <input type="checkbox" id="shareView" className="mt-0.5 accent-accent" checked={withView} onChange={(e) => setWithView(e.target.checked)} />
         {t("連結帶上目前的視角")}
