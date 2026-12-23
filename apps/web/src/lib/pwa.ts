@@ -11,7 +11,12 @@ export function startPwa() {
   const announce = (update: () => void) => useStudio.setState({ update });
   const activate = registerSW({
     immediate: true,
-    onNeedRefresh: () => announce(() => void activate()), // the page reloads once the new version is in control
+    onNeedRefresh: () =>
+      announce(() => {
+        // reload once the new version is in control (the helper does so itself only in tabs that started under one)
+        navigator.serviceWorker.addEventListener("controllerchange", () => location.reload(), { once: true });
+        void activate();
+      }),
     // a tab can stay open for days without a navigation, which is when browsers look for updates
     onRegisteredSW: (_url, registration) => {
       if (registration) setInterval(() => void registration.update().catch(() => {}), CHECK_MS);
