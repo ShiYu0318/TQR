@@ -39,6 +39,16 @@ export interface Certificate {
   logoBlocks?: number[] | null;
 }
 
+/** Certificate of what a QR view shows once the struts are drawn, plus how the struts cross its finder patterns. */
+export interface StrutView extends Certificate {
+  /** white finder modules a strut runs through */
+  finderCrossings: number;
+  /** white separator modules a strut runs through */
+  separatorCrossings: number;
+  /** every finder ring is untouched or crossed only by one symmetric pair; otherwise ZXing misses the code when sharp */
+  findersClean: boolean;
+}
+
 /** Check of a wall or logo view. */
 export interface ImageCheck {
   ok: boolean;
@@ -70,6 +80,8 @@ export interface Spec {
   logoBudget?: number;
   /** centre logo per QR view (null for none) */
   overlays?: (Overlay | null)[];
+  /** strut width as a share of a module, used only for strutViews (default 0.2) */
+  strutWidth?: number;
 }
 
 export interface Result {
@@ -83,13 +95,17 @@ export interface Result {
   bridgeMask: Uint8Array | null;
   cubes: number;
   struts: number;
+  /** face-connected pieces of the cubes alone */
   pieces: number;
   mainShare: number;
   onePiece: boolean;
   /** one entry per view: a certificate for QR views, a check for wall and logo views */
   evals: (Certificate | ImageCheck)[];
+  /** one entry per view, struts included; null for wall and logo views; always set by generate() */
+  strutViews?: (StrutView | null)[];
   kinds: ViewKind[];
-  info: { bridges?: number; seeds?: number; orphans?: number };
+  /** rejected: paths taken back because they ran over an error budget */
+  info: { bridges?: number; seeds?: number; orphans?: number; rejected?: number };
   ms: number;
 }
 
