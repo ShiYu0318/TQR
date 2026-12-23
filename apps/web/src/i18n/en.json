@@ -740,5 +740,8 @@
  "對準 QR 碼掃描": "Point your camera at the QR code",
  "結束展示": "End display",
  "全螢幕展示": "Full-screen display",
- "給攤位或店裡的螢幕用：模型填滿畫面，依上面的秒數輪流停在每個 QR 碼，螢幕不會休眠。訪客可以自己轉，放開 8 秒後繼續輪播。按 Esc 結束。": "For a screen at a booth or in a shop: the model fills the display, waits at each QR code for the times set above, and the screen stays awake. Visitors can turn it themselves; it goes on 8 seconds after they let go. Press Esc to end."
+ "給攤位或店裡的螢幕用：模型填滿畫面，依上面的秒數輪流停在每個 QR 碼，螢幕不會休眠。訪客可以自己轉，放開 8 秒後繼續輪播。按 Esc 結束。": "For a screen at a booth or in a shop: the model fills the display, waits at each QR code for the times set above, and the screen stays awake. Visitors can turn it themselves; it goes on 8 seconds after they let go. Press Esc to end.",
+ "已複製目前畫面，可以貼到訊息或文件裡。": "Copied the view; paste it into a message or document.",
+ "瀏覽器不允許複製圖片，請改用「下載」裡的 PNG（目前畫面）。": "The browser does not allow copying pictures; use PNG (the current view) under Download.",
+ "複製目前畫面": "Copy the view"
 }
