@@ -3,10 +3,10 @@ import { useStudio } from "@/store";
 import { Field, Labelled, Note, Panel, inputClass } from "@/components/Panel";
 import { Term } from "@/components/Info";
 import { FORMATS, download, sizeNote, type Format } from "@/lib/export";
+import { errorText } from "@/lib/export/errors";
 import { t, useT } from "@/i18n";
 
 const VIEWS = ["上方", "前方", "側面"];
-const LIBRARY_ERROR = "無法載入網格函式庫（需要網路）。請重新整理後再試。";
 
 /** Module size, file format (meshes, the silhouette QR of one view, or the view), file name and the download button. */
 export function OutputPanel() {
@@ -41,8 +41,7 @@ export function OutputPanel() {
     try {
       setMsg({ text: await download({ format, name, view, border }) });
     } catch (e) {
-      const text = String((e as Error).message ?? e);
-      setMsg({ text: /import|fetch|Failed|wasm/i.test(text) ? t(LIBRARY_ERROR) : text, bad: true });
+      setMsg({ text: errorText(e), bad: true });
     } finally {
       setBusy(false);
     }

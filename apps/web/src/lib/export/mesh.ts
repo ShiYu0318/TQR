@@ -1,6 +1,7 @@
 // Printable meshes: cubes and struts as boxes → closed surface of the boxes (surface.ts). manifold (WebAssembly, loaded on
 // first use) fills the flat faces and counts the solids in the finished mesh.
 import type { Result } from "@tqr/tri-core";
+import { LibraryError } from "./errors";
 import { boxSurface, type Boxes, type Triangulate } from "./surface";
 
 export interface Mesh {
@@ -80,14 +81,18 @@ interface ManifoldLib {
   triangulate: Triangulate;
 }
 let lib: Promise<ManifoldLib> | null = null;
-function manifoldLib() {
-  lib ??= import("manifold-3d").then(async ({ default: Module }) => {
+async function loadManifold(): Promise<ManifoldLib> {
+  try {
+    const { default: Module } = await import("manifold-3d");
     const wasm = await Module(wasmUrl ? { locateFile: () => wasmUrl! } : undefined);
     wasm.setup();
     return wasm as unknown as ManifoldLib;
-  });
-  return lib;
+  } catch (e) {
+    lib = null; // the next export tries again
+    throw new LibraryError((e as Error)?.message ?? String(e));
+  }
 }
+const manifoldLib = () => (lib ??= loadManifold());
 
 /** the boxes (grid units × scale mm) as one closed mesh */
 export async function buildMesh(boxes: Boxes, scale: number): Promise<Mesh> {

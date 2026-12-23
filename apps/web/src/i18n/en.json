@@ -342,6 +342,8 @@
  "三軸方向儀：點一個軸的端點切換到那個方向": "Three-axis orientation gizmo: click an axis end to look from that side",
  "地圖座標": "Map location",
  "畫面還沒準備好。": "The view is not ready yet.",
+ "記憶體不足，無法產生這個檔案。請關閉其他分頁，或改用較小的 QR 版本後再試。": "Not enough memory to build this file. Close other tabs or use a smaller QR version, then try again.",
+ "產生檔案失敗：{e}": "Could not build the file: {e}",
  "無法載入網格函式庫（需要網路）。請重新整理後再試。": "Could not load the mesh library (it needs the network). Reload the page and try again.",
  "3MF 含兩個零件，可直接用雙色印表機。": "3MF holds two parts for two-colour printers.",
  "俯視": "Top",

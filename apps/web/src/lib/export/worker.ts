@@ -1,6 +1,7 @@
 import * as Comlink from "comlink";
 import type { MeshApi } from "@/workers/mesh.worker";
 import { spawnMesher } from "@/lib/spawn";
+import { LibraryError } from "./errors";
 import type { MeshFile, MeshFormat } from "./job";
 import type { Part } from "./mesh";
 
@@ -9,7 +10,8 @@ export async function buildInWorker(format: MeshFormat, parts: Part[]): Promise<
   const worker = spawnMesher();
   try {
     return await new Promise<MeshFile>((resolve, reject) => {
-      worker.onerror = (e) => reject(new Error(e.message || "worker failed to load"));
+      // a script that could not be fetched reports an event without a message
+      worker.onerror = (e) => reject(e.message ? new Error(e.message) : new LibraryError("worker not loaded"));
       Comlink.wrap<MeshApi>(worker).buildFile(format, parts).then(resolve, reject);
     });
   } finally {

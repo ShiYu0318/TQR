@@ -5,6 +5,7 @@ import { farDistanceCm, occupiedCells } from "@/three/geometry";
 import { captureView } from "@/three/Scanner";
 import { TILE } from "@/lib/tile";
 import { t } from "@/i18n";
+import { Notice } from "./errors";
 import { saveBlob } from "./formats";
 import { sculptureParts, tileParts, type Part } from "./mesh";
 import { silhouetteImage, silhouettePng, silhouetteSvg } from "./twoD";
@@ -30,7 +31,7 @@ export interface ExportOptions {
   border: number;
 }
 
-export class NoModel extends Error {
+class NoModel extends Notice {
   constructor() {
     super(t("請先產生模型。"));
   }
@@ -72,7 +73,7 @@ export function modelParts(): Part[] {
 export async function download(o: ExportOptions): Promise<string> {
   const base = fileBase(o.name);
   if (o.format === "png-view") {
-    if (!captureView) throw new Error(t("畫面還沒準備好。"));
+    if (!captureView) throw new Notice(t("畫面還沒準備好。"));
     const name = base + "-view.png";
     saveBlob(await captureView(), name);
     return t("已下載 {f}。", { f: name });
