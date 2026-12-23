@@ -1,6 +1,7 @@
 import { useStudio } from "@/store";
 import { useRun } from "@/lib/useRun";
 import { ContentPanel } from "@/panels/ContentPanel";
+import { RedirectPanel } from "@/panels/RedirectPanel";
 import { StructurePanel } from "@/panels/StructurePanel";
 import { LookPanel } from "@/panels/LookPanel";
 import { CenterLogoPanel } from "@/panels/CenterLogoPanel";
@@ -21,6 +22,7 @@ export function LeftSidebar() {
     <aside className="area-left flex min-h-0 flex-col" aria-label={t("設計")}>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain [scrollbar-color:var(--color-rule)_transparent] scrollbar-thin max-[900px]:overflow-visible">
         {sil ? <ContentPanel /> : <TileContentPanel />}
+        {sil && <RedirectPanel />}
         <StructurePanel />
         <LookPanel />
         {sil && <CenterLogoPanel />}
