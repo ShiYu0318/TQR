@@ -1,9 +1,8 @@
 """Watertight export: greedy 3-D box decomposition of a voxel mask, exact union with manifold3d."""
-import numpy as np, time, sys
+import numpy as np, time
 import manifold3d as mf
 import trimesh
 from .eggcrate import WHITE, BLACK
-from .paths import DATA, MODELS
 
 
 def boxes_from_mask(M):
@@ -58,17 +57,18 @@ def mask_to_mesh(M, scale):
 
 
 if __name__ == "__main__":
+    from .paths import DATA, MODELS, save_path
     t = time.time()
     G = np.load(DATA / "egg_G.npy")
     vox = 5.0 / 12
     Gz = np.concatenate([np.full(G.shape[:2] + (3,), WHITE, np.uint8), G], axis=2)
     for col, name in ((WHITE, "white"), (BLACK, "black")):
         tm, nb, npc = mask_to_mesh(Gz == col, vox)
-        tm.export(str(MODELS / f"fiveview_tile_{name}.stl"))
+        tm.export(str(save_path(MODELS, f"fiveview_tile_{name}.stl")))
         print(f"{name}: boxes={nb} tris={len(tm.faces)} watertight={tm.is_watertight} "
               f"volume={tm.volume/1000:.2f} cm3 pieces={npc} ({time.time()-t:.0f}s)", flush=True)
     F = np.load(DATA / "F_best.npy")
     tm, nb, npc = mask_to_mesh(F, 0.6)
-    tm.export(str(MODELS / "silhouette_sculpture.stl"))
+    tm.export(str(save_path(MODELS, "silhouette_sculpture.stl")))
     print(f"silhouette: boxes={nb} tris={len(tm.faces)} watertight={tm.is_watertight} volume={tm.volume/1000:.2f} cm3 "
           f"pieces={npc} ({time.time()-t:.0f}s)")

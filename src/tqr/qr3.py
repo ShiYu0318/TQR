@@ -11,8 +11,6 @@ import numpy as np
 import qrcode
 from scipy import ndimage
 from PIL import Image, ImageFilter
-from pyzbar.pyzbar import decode as zbar_decode
-import zxingcpp
 
 S6 = ndimage.generate_binary_structure(3, 1)
 
@@ -35,6 +33,29 @@ def project(V):
 
 
 # ---------------------------------------------------------------- decoding
+class DecoderMissing(RuntimeError):
+    """A barcode decoder that was asked for is not installed."""
+
+
+def zbar_decode(im):
+    """ZBar, loaded on first use: everything but decoding works without the system library."""
+    try:
+        from pyzbar.pyzbar import decode
+    except ImportError as e:
+        raise DecoderMissing("decoding with ZBar needs the system library: `brew install zbar` on macOS, "
+                             f"`sudo apt install libzbar0` on Ubuntu, and `pip install pyzbar` ({e})") from e
+    return decode(im)
+
+
+def zxing_decode(im):
+    """Valid ZXing results, as zxing-cpp Barcode objects."""
+    try:
+        import zxingcpp
+    except ImportError as e:
+        raise DecoderMissing(f"decoding with ZXing needs `pip install zxing-cpp` ({e})") from e
+    return [r for r in zxingcpp.read_barcodes(im) if r.valid]
+
+
 def to_image(mask, px_per_cell=1, pad_cells=0, blur=0.0, noise=0.0, seed=0):
     img = np.where(mask, 0, 255).astype(np.uint8)
     im = Image.fromarray(img)
@@ -57,7 +78,7 @@ def to_image(mask, px_per_cell=1, pad_cells=0, blur=0.0, noise=0.0, seed=0):
 def decode_all(im):
     """Return (zbar_results, zxing_results) as lists of strings."""
     zb = [r.data.decode("utf-8", "replace") for r in zbar_decode(im)]
-    zx = [r.text for r in zxingcpp.read_barcodes(im) if r.valid]
+    zx = [r.text for r in zxing_decode(im)]
     return zb, zx
 
 

@@ -11,9 +11,27 @@ requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{ name = "Huang Shi-Yu" }]
+dependencies = [
+  "numpy>=2.0",
+  "scipy>=1.11",
+  "qrcode>=8.0",
+  "pillow>=10.0",
+  "zxing-cpp>=2.2",
+  "pyzbar>=0.1.9",
+  "networkx>=3.0",
+  "manifold3d>=3.0",
+  "trimesh>=4.0",
+]
+
+[project.optional-dependencies]
+experiments = ["opencv-python>=4.9", "matplotlib>=3.8"]
+dev = ["pytest>=8.0"]
 
 [project.urls]
 Repository = "https://github.com/ShiYu0318/TQR"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
