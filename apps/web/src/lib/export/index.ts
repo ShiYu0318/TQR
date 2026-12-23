@@ -6,6 +6,7 @@ import { captureView } from "@/three/Scanner";
 import { TILE } from "@/lib/tile";
 import { t } from "@/i18n";
 import { Notice } from "./errors";
+import { fileBase } from "./fileName";
 import { saveBlob } from "./formats";
 import { sculptureParts, tileParts, type Part } from "./mesh";
 import { silhouetteImage, silhouettePng, silhouetteSvg } from "./twoD";
@@ -35,11 +36,6 @@ class NoModel extends Notice {
   constructor() {
     super(t("請先產生模型。"));
   }
-}
-
-/** a name safe on every file system; empty means "tqr" */
-export function fileBase(name: string) {
-  return (name.trim() || "tqr").replace(/[\\/:*?"<>|]+/g, "-");
 }
 
 /** the overall size, and for the sculpture how far away its silhouettes read */
