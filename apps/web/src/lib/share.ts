@@ -6,7 +6,7 @@ import type { Level, Mode } from "@tqr/tri-core";
 import { CONTENT_TYPES, type Values } from "./content";
 import { LOGO_FONTS, type CenterLogo } from "./centerLogo";
 import type { LogoKind } from "./sideLogo";
-import { msg, type Message } from "@/i18n/message";
+import { msg } from "@/i18n/message";
 import { BACKDROPS, GRADIENTS, PIECE_PALETTES, THEMES, type Colors } from "@/three/palette";
 
 /** camera position of a shared view: azimuth and elevation in degrees, distance in cm */
@@ -64,72 +64,93 @@ export function getState(withView = false): SavedState {
 const HEX = /^#[0-9a-f]{6}$/i;
 const oneOf = <T>(v: unknown, options: readonly T[], fallback: T): T => (options.includes(v as T) ? (v as T) : fallback);
 const num = (v: unknown, lo: number, hi: number, fallback: number) => (typeof v === "number" && v >= lo && v <= hi ? v : fallback);
+const int = (v: unknown, lo: number, hi: number, fallback: number) => (Number.isInteger(v) ? num(v, lo, hi, fallback) : fallback);
+const str = (v: unknown, fallback: string) => (typeof v === "string" ? v : fallback);
+const keyOf = (v: unknown, table: object, fallback: string) => (typeof v === "string" && Object.hasOwn(table, v) ? v : fallback);
+/** a nested object of the settings, or {} for anything else: every field in it is checked on its own */
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
-/** apply saved settings; anything missing or unknown keeps its current value. Throws on something that is not v1 settings. */
-export function setState(s: Partial<SavedState> | null | undefined) {
-  if (!s || s.v !== 1 || !Array.isArray(s.content)) throw new Error("bad settings");
-  const st = useStudio.getState(), d = st.design, l = st.look;
-  const content = [...d.content] as Design["content"];
-  s.content.slice(0, 3).forEach((c, i) => {
-    if (c && CONTENT_TYPES[c.t]) content[i] = { type: c.t, fields: { ...c.f } } satisfies Content;
-  });
-  const lg = s.logo, L = s.clogo;
+/** one view's content with only the fields its type has, or null when the type is unknown */
+function readContent(v: unknown): Content | null {
+  const { t: type, f } = obj(v), given = obj(f), fields: Values = {};
+  if (typeof type !== "string" || !Object.hasOwn(CONTENT_TYPES, type)) return null;
+  for (const d of CONTENT_TYPES[type].fields) {
+    const x = given[d.key];
+    if (d.kind === "check" ? typeof x === "boolean" : typeof x === "string" && (!d.options || d.options.some(([o]) => o === x))) fields[d.key] = x as string | boolean;
+  }
+  return { type, fields };
+}
+
+const MAX_IMAGE = 64; // side of an uploaded logo's grid; the app makes 32
+
+function readImage(v: unknown): CenterLogo["image"] {
+  const { s, b } = obj(v), size = int(s, 1, MAX_IMAGE, 0);
+  return size && typeof b === "string" && b.length === size * size && /^[01]+$/.test(b) ? { size, bits: b.split("").map(Number) } : null;
+}
+
+/**
+ * Apply saved settings. They may come from anyone, so every value is checked; anything missing or wrong gets the value of
+ * the initial design (never the one on screen; only the backdrop and floor, which belong to the viewer, stay).
+ * Throws on something that is not v1 settings.
+ */
+export function setState(saved: Partial<SavedState> | null | undefined) {
+  const s = obj(saved);
+  if (s.v !== 1 || !Array.isArray(s.content)) throw new Error("bad settings");
+  const st = useStudio.getState(), start = useStudio.getInitialState(), d = start.design, l = start.look;
+  const content = d.content.map((c, i) => readContent((s.content as unknown[])[i]) ?? c) as Design["content"];
+  const lg = obj(s.logo), L = obj(s.clogo), sc = obj(s.colors), mod = obj(s.mod);
   const design: Design = {
-    ...d,
     content,
-    mode: oneOf(s.mode, ["3qr", "2qr_wall", "2qr_logo"] as Mode[], "3qr"),
+    mode: oneOf(s.mode, ["3qr", "2qr_wall", "2qr_logo"] as Mode[], d.mode),
     level: oneOf(s.ec, ["L", "M", "Q", "H"] as Level[], d.level),
-    version: num(Number(s.ver), 0, 10, d.version),
+    version: int(typeof s.ver === "string" && s.ver ? Number(s.ver) : s.ver, 0, 10, d.version),
     method: oneOf(s.method, ["bridge+strut", "bridge", "strut", "free", "dust"] as Design["method"][], d.method),
-    relaxed: !!s.relaxed,
+    relaxed: s.relaxed === true,
     budget: num(s.budget, 20, 100, d.budget),
     strut: num(s.strut, 10, 30, d.strut),
-    sideLogo: lg
-      ? { kind: oneOf(lg.k, ["heart", "star", "ring", "text"] as LogoKind[], d.sideLogo.kind), text: lg.txt ?? "", badge: !!lg.badge, budget: num(lg.lb, 0, 30, d.sideLogo.budget) }
-      : d.sideLogo,
-    centerLogo: L
-      ? {
-          kind: oneOf(L.kind, ["none", "text", "image"] as CenterLogo["kind"][], d.centerLogo.kind),
-          text: L.text ?? "",
-          font: oneOf(L.font, Object.keys(LOGO_FONTS) as CenterLogo["font"][], d.centerLogo.font),
-          style: oneOf(L.style, ["box", "bar", "outline", "clear"] as CenterLogo["style"][], d.centerLogo.style),
-          size: num(L.size, 1, 99, d.centerLogo.size),
-          margin: num(L.margin, 0, 10, d.centerLogo.margin),
-          dx: num(L.dx, -99, 99, d.centerLogo.dx),
-          dy: num(L.dy, -99, 99, d.centerLogo.dy),
-          views: (L.views ?? []).filter((v) => v === 0 || v === 1 || v === 2),
-          image: L.img && /^[01]+$/.test(L.img.b) ? { size: L.img.s, bits: L.img.b.split("").map(Number) } : null,
-        }
-      : d.centerLogo,
+    sideLogo: {
+      kind: oneOf(lg.k, ["heart", "star", "ring", "text"] as LogoKind[], d.sideLogo.kind),
+      text: str(lg.txt, d.sideLogo.text),
+      badge: typeof lg.badge === "boolean" ? lg.badge : d.sideLogo.badge,
+      budget: num(lg.lb, 0, 30, d.sideLogo.budget),
+    },
+    centerLogo: {
+      kind: oneOf(L.kind, ["none", "text", "image"] as CenterLogo["kind"][], d.centerLogo.kind),
+      text: str(L.text, d.centerLogo.text),
+      font: keyOf(L.font, LOGO_FONTS, d.centerLogo.font) as CenterLogo["font"],
+      style: oneOf(L.style, ["box", "bar", "outline", "clear"] as CenterLogo["style"][], d.centerLogo.style),
+      size: int(L.size, 1, 99, d.centerLogo.size),
+      margin: int(L.margin, 0, 10, d.centerLogo.margin),
+      dx: int(L.dx, -99, 99, d.centerLogo.dx),
+      dy: int(L.dy, -99, 99, d.centerLogo.dy),
+      views: Array.isArray(L.views) ? [0, 1, 2].filter((v) => (L.views as unknown[]).includes(v)) : d.centerLogo.views,
+      image: readImage(L.img),
+    },
   };
   const colors: Colors = { ...l.colors };
-  const sc = s.colors;
-  if (sc) {
-    (["model", "finder", "dark", "light", "base", "bridge", "strut", "main", "gradA", "gradB"] as const).forEach((k) => {
-      if (HEX.test(sc[k] ?? "")) colors[k] = sc[k];
-    });
-    if (PIECE_PALETTES[sc.pal]) colors.palette = sc.pal;
-    colors.fill = oneOf(sc.fill, ["solid", "gradient"] as Colors["fill"][], colors.fill);
-    if (sc.grad === "custom" || GRADIENTS[sc.grad]) colors.gradient = sc.grad;
-    colors.gradDir = oneOf(sc.gradDir, ["up", "lr", "fb", "diag"] as Colors["gradDir"][], colors.gradDir);
-  }
+  (["model", "finder", "dark", "light", "base", "bridge", "strut", "main", "gradA", "gradB"] as const).forEach((k) => {
+    const c = sc[k];
+    if (typeof c === "string" && HEX.test(c)) colors[k] = c;
+  });
+  colors.palette = keyOf(sc.pal, PIECE_PALETTES, colors.palette);
+  colors.fill = oneOf(sc.fill, ["solid", "gradient"] as Colors["fill"][], colors.fill);
+  colors.gradient = sc.grad === "custom" ? "custom" : keyOf(sc.grad, GRADIENTS, colors.gradient);
+  colors.gradDir = oneOf(sc.gradDir, ["up", "lr", "fb", "diag"] as Colors["gradDir"][], colors.gradDir);
   st.setDesign(design);
   st.setLook({
     colors,
     look: oneOf(s.look, ["sil", "real", "solid", "pieces"] as Look[], l.look),
     shape: oneOf(s.shape, ["cube", "rounded", "cylinder", "sphere"] as Shape[], l.shape),
-    theme: s.theme === "custom" || (s.theme && THEMES[s.theme]) ? s.theme : l.theme,
-    backdrop: s.bg && BACKDROPS[s.bg] ? s.bg : l.backdrop,
-    floor: typeof s.floor === "boolean" ? s.floor : l.floor,
+    theme: s.theme === "custom" ? "custom" : keyOf(s.theme, THEMES, l.theme),
+    backdrop: keyOf(s.bg, BACKDROPS, st.look.backdrop),
+    floor: typeof s.floor === "boolean" ? s.floor : st.look.floor,
   });
-  if (s.mod) (["sil", "tile"] as Model[]).forEach((k) => {
-    const v = Number(s.mod![k]);
-    if (v >= 1 && v <= 20) st.setModuleMm(k, v);
-  });
-  if ((s.model === "sil" || s.model === "tile") && s.model !== st.model) st.setModel(s.model);
-  const v = s.view;
-  pendingView = v && [v.az, v.el, v.cm].every(Number.isFinite)
-    ? { az: ((v.az % 360) + 360) % 360, el: Math.max(-90, Math.min(90, v.el)), cm: Math.max(10, Math.min(2000, v.cm)) }
+  (["sil", "tile"] as Model[]).forEach((k) => st.setModuleMm(k, num(mod[k], 1, 20, start.moduleMm[k])));
+  const model = oneOf(s.model, ["sil", "tile"] as Model[], start.model);
+  if (model !== st.model) st.setModel(model);
+  const { az, el, cm } = obj(s.view);
+  pendingView = [az, el, cm].every(Number.isFinite)
+    ? { az: (((az as number) % 360) + 360) % 360, el: Math.max(-90, Math.min(90, el as number)), cm: Math.max(10, Math.min(2000, cm as number)) }
     : null;
 }
 
@@ -141,25 +162,56 @@ export function takePendingView(): SharedView | null {
   return v;
 }
 
-const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64url = (bytes: Uint8Array) => btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0));
+
+/** a design is a few kB of JSON; anything far beyond that is not one, whatever a link claims */
+export const MAX_STATE_BYTES = 64 * 1024;
+const MAX_TOKEN = 3 + Math.ceil((MAX_STATE_BYTES * 4) / 3);
+
+function parse(bytes: Uint8Array): SavedState {
+  if (bytes.length > MAX_STATE_BYTES) throw new Error("share token too large");
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+}
+
 export const encodeState = (s: SavedState) => "s1." + b64url(new TextEncoder().encode(JSON.stringify(s)));
-export const decodeState = (tok: string): SavedState => JSON.parse(new TextDecoder().decode(unb64url(tok.slice(3))));
+export const decodeState = (tok: string): SavedState => parse(unb64url(tok.slice(3)));
 
 // s2 links: the same JSON, deflated first, so a link is about half as long. s1 links still open.
-async function squeeze(bytes: Uint8Array, way: "in" | "out"): Promise<Uint8Array> {
-  const stream = way === "in" ? new CompressionStream("deflate") : new DecompressionStream("deflate");
-  return new Uint8Array(await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(stream)).arrayBuffer());
+async function squeeze(bytes: Uint8Array): Promise<Uint8Array> {
+  return new Uint8Array(await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer());
+}
+
+/** inflate, giving up as soon as the output passes the limit: a short token can hide gigabytes */
+async function inflate(bytes: Uint8Array): Promise<Uint8Array> {
+  const reader = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate")).getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > MAX_STATE_BYTES) {
+      void reader.cancel().catch(() => {});
+      throw new Error("share token too large");
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) out.set(p, at), (at += p.length);
+  return out;
 }
 
 export async function encodeShare(s: SavedState): Promise<string> {
   if (typeof CompressionStream === "undefined") return encodeState(s);
-  return "s2." + b64url(await squeeze(new TextEncoder().encode(JSON.stringify(s)), "in"));
+  return "s2." + b64url(await squeeze(new TextEncoder().encode(JSON.stringify(s))));
 }
 
 export async function decodeShare(token: string): Promise<SavedState> {
+  if (token.length > MAX_TOKEN) throw new Error("share token too large");
   if (token.startsWith("s1.")) return decodeState(token);
-  if (token.startsWith("s2.")) return JSON.parse(new TextDecoder().decode(await squeeze(unb64url(token.slice(3)), "out")));
+  if (token.startsWith("s2.")) return parse(await inflate(unb64url(token.slice(3))));
   throw new Error("not a share token");
 }
 
@@ -168,10 +220,13 @@ export async function shareLink(withView = false): Promise<string> {
   return location.href.split("#")[0] + "#" + (await encodeShare(getState(withView)));
 }
 
-/** open a shared link: restore its settings before the first generation; returns what to tell the viewer */
-export async function applySharedHash(): Promise<Message | null> {
+/**
+ * Open the design in the address, if there is one; true when it was opened. It is a new design, not an edit of the saved
+ * one that was open. A link that cannot be read changes nothing. Either way the page says so.
+ */
+export async function openSharedHash(): Promise<boolean> {
   const h = location.hash.slice(1);
-  if (!h.startsWith("s1.") && !h.startsWith("s2.")) return null;
+  if (!h.startsWith("s1.") && !h.startsWith("s2.")) return false;
   // applied once: later edits are the viewer's own draft, so a reload must not bring the link back
   try {
     history.replaceState(null, "", location.pathname + location.search);
@@ -180,8 +235,11 @@ export async function applySharedHash(): Promise<Message | null> {
   }
   try {
     setState(await decodeShare(h));
-    return msg("已套用分享連結的設定。");
   } catch {
-    return msg("分享連結無法讀取，改用預設值。");
+    useStudio.setState({ notice: msg("分享連結無法讀取，沒有套用任何設定。") });
+    return false;
   }
+  // storage still remembers the open design next to the draft until this one is edited (draft.ts)
+  useStudio.setState({ openDesign: null, notice: msg("已套用分享連結的設定。") });
+  return true;
 }

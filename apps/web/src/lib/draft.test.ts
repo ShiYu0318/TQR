@@ -44,12 +44,32 @@ describe("draft", () => {
     expect(memory.has("tqr.draft")).toBe(false);
     stop();
   });
+  it("remembers which saved design it was editing, and only together with it", () => {
+    useStudio.setState({ openDesign: "a" });
+    const stop = keepDraft();
+    useStudio.getState().setDesign({ level: "Q" });
+    vi.advanceTimersByTime(500);
+    stop();
+    useStudio.setState({ ...useStudio.getInitialState(), openDesign: null }); // a shared link opened, not edited yet
+    expect(restoreDraft()).toBe(true);
+    expect(useStudio.getState().openDesign).toBe("a");
+    const again = keepDraft();
+    useStudio.setState({ openDesign: "b" }); // saving under a new record counts as a change
+    vi.advanceTimersByTime(500);
+    expect(memory.get("tqr.current")).toBe("b");
+    again();
+  });
   it("copes with a missing, broken or cleared draft", () => {
     expect(restoreDraft()).toBe(false);
     memory.set("tqr.draft", "{not json");
     expect(restoreDraft()).toBe(false);
     memory.set("tqr.draft", JSON.stringify(getState()));
     clearDraft();
+    expect(restoreDraft()).toBe(false);
+    const stop = keepDraft();
+    useStudio.getState().setDesign({ level: "M" });
+    clearDraft(); // also drops an edit still waiting to be written
+    stop();
     expect(restoreDraft()).toBe(false);
   });
 });
