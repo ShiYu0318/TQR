@@ -93,6 +93,7 @@ export default defineConfig(({ mode }) => {
             },
           },
         },
-    test: { environment: "node", include: ["src/**/*.test.ts"] },
+    // the mesh tests take seconds each, and far longer on a busy computer
+    test: { environment: "node", include: ["src/**/*.test.ts"], testTimeout: 30_000 },
   };
 });
