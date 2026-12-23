@@ -2,6 +2,7 @@ import type { Certificate, ImageCheck } from "@tqr/tri-core";
 import type { ReactNode } from "react";
 import { useStudio } from "@/store";
 import { t, useT } from "@/i18n";
+import { TILE } from "@/lib/tile";
 import { useStale } from "@/lib/useStale";
 import { Labelled } from "./Panel";
 
@@ -25,7 +26,23 @@ function Bars({ e }: { e: Certificate }) {
   );
 }
 
-/** Under the stage: the numbers of the current model and the checks it passes (TQR only). */
+const twoCards = "grid grid-cols-[minmax(0,.75fr)_minmax(0,1.25fr)] gap-3 max-[900px]:grid-cols-1";
+
+/** four numbers, each with its meaning under it */
+function Stats({ cells }: { cells: [value: string, label: string][] }) {
+  return (
+    <div className="grid auto-rows-fr grid-cols-2 gap-px overflow-hidden rounded-lg border border-rule bg-rule" id="stats">
+      {cells.map(([v, l]) => (
+        <div key={l} className="flex min-w-0 flex-col gap-0.5 bg-panel px-2.5 py-2">
+          <b className="font-mono text-base font-medium tabular-nums">{v}</b>
+          <span className="text-xs leading-snug text-muted">{l}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Under the stage: the numbers of the current model and the checks it passes; for the tile, how to read it. */
 export function BottomStats() {
   const model = useStudio((s) => s.model);
   const r = useStudio((s) => s.result);
@@ -33,7 +50,8 @@ export function BottomStats() {
   const moduleMm = useStudio((s) => s.moduleMm.sil);
   const stale = useStale();
   useT();
-  if (model !== "sil" || !r || !spec)
+  if (model === "tile") return <TileFacts />;
+  if (!r || !spec)
     return (
       <section className="area-bottom" aria-label={t("數字資訊與檢查結果")} />
     );
@@ -55,15 +73,8 @@ export function BottomStats() {
     note += (note ? " " : "") + t("Logo 的白色像素擋住了部分 QR 模組。橋接方法會改用少量 Logo 像素來補，通常能讓兩個 QR 都通過保證。");
 
   return (
-    <section className={`area-bottom grid grid-cols-[minmax(0,.75fr)_minmax(0,1.25fr)] gap-3 transition-opacity max-[900px]:grid-cols-1 ${stale ? "opacity-45" : ""}`} aria-label={t("數字資訊與檢查結果")}>
-      <div className="grid auto-rows-fr grid-cols-2 gap-px overflow-hidden rounded-lg border border-rule bg-rule" id="stats">
-        {cells.map(([v, l]) => (
-          <div key={l} className="flex min-w-0 flex-col gap-0.5 bg-panel px-2.5 py-2">
-            <b className="font-mono text-base font-medium tabular-nums">{v}</b>
-            <span className="text-xs leading-snug text-muted">{l}</span>
-          </div>
-        ))}
-      </div>
+    <section className={`area-bottom ${twoCards} transition-opacity ${stale ? "opacity-45" : ""}`} aria-label={t("數字資訊與檢查結果")}>
+      <Stats cells={cells} />
       <div className="flex min-h-0 flex-col gap-1.5 overflow-y-auto rounded-lg border border-rule bg-panel px-3 py-2.5" id="verdictCard">
         <Labelled topic="檢查結果" info={note ? <p>{note}</p> : undefined}>
           <div className="font-mono text-[11.5px] tracking-widest text-muted uppercase">{t("檢查結果")}</div>
@@ -96,6 +107,34 @@ export function BottomStats() {
           <Row name={t("計算時間")}>
             <span className="text-xs text-muted">{r.ms} ms</span>
           </Row>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const QUIET = 4; // light modules around the tile's code, part of its size
+
+/** what there is to know about the demo tile: its size, and where to read each code from */
+function TileFacts() {
+  const mm = useStudio((s) => s.moduleMm.tile);
+  const t = useT();
+  const { dims, vox } = TILE, n = Math.round((dims[0] * vox) / 5) - 2 * QUIET, side = (dims[0] * vox * mm) / 5;
+  const cells: [string, string][] = [
+    [String(Object.keys(TILE.links).length), t("一片上的 QR 碼")],
+    ["v" + (n - 17) / 4, t("QR 版本（{n}×{n} 格）", { n })],
+    [`${(side / 10).toFixed(1)} cm`, t("含白邊的邊長（一格 {mm} mm）", { mm })],
+    [`${((dims[2] * vox * mm) / 5).toFixed(1)} mm`, t("厚度，深淺兩色線材")],
+  ];
+  return (
+    <section className={`area-bottom ${twoCards}`} aria-label={t("數字資訊")}>
+      <Stats cells={cells} />
+      <div className="flex min-h-0 flex-col gap-1.5 overflow-y-auto rounded-lg border border-rule bg-panel px-3 py-2.5">
+        <div className="font-mono text-[11.5px] tracking-widest text-muted uppercase">{t("怎麼讀")}</div>
+        <div className="flex flex-col gap-1 text-[13px]">
+          <Row name={t("上方的碼")}>{t("平放在桌上，從正上方看。")}</Row>
+          <Row name={t("四邊的碼")}>{t("站到北、東、南、西其中一邊，往下斜 35° 到 50° 看。")}</Row>
+          <Row name={t("閱讀距離")}>{t("約 {cm} cm，不需要背光。", { cm: Math.round((30 * mm) / 5) })}</Row>
         </div>
       </div>
     </section>
