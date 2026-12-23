@@ -152,18 +152,39 @@ def required(views):
 _graph_cache = {}
 
 
-def grid_edges(n):
-    if n in _graph_cache:
-        return _graph_cache[n]
-    idx = np.arange(n ** 3).reshape(n, n, n)
-    src, dst = [], []
-    for ax in range(3):
-        a = np.take(idx, range(n - 1), axis=ax).ravel()
-        b = np.take(idx, range(1, n), axis=ax).ravel()
-        src += [a, b]; dst += [b, a]
-    src, dst = np.concatenate(src), np.concatenate(dst)
-    _graph_cache[n] = (src, dst)
-    return src, dst
+def grid_graph(n):
+    """The n^3 grid as a CSR structure (indices, indptr): the neighbours of each cell in index order."""
+    if n not in _graph_cache:
+        idx = np.arange(n ** 3).reshape(n, n, n)
+        nb = np.full((n ** 3, 6), -1)
+        for ax, (lo, hi) in enumerate(((0, 5), (1, 4), (2, 3))):
+            a, b = np.take(idx, range(n - 1), axis=ax).ravel(), np.take(idx, range(1, n), axis=ax).ravel()
+            nb[b, lo] = a; nb[a, hi] = b
+        there = nb >= 0
+        _graph_cache[n] = nb[there].astype(np.int32), np.r_[0, np.cumsum(there.sum(1))].astype(np.int32)
+    return _graph_cache[n]
+
+
+def search_shortlist(G, sources, dist, members, first, gain):
+    """Lower `dist` to the distances from `sources`, as far as the bridging search needs them, and return the distance
+    of each component. Only options within 2.5 x the best score are ever used, so the search stops where no unseen
+    component can be one of them; cells beyond that keep an infinite distance.
+    `members` lists the cells of component after component, `first` where each one begins."""
+    limit = 2000.0                                       # about two codeword errors: finds a first score cheaply
+    while True:
+        found = np.minimum(dist, dijkstra(G, directed=True, indices=sources, min_only=True, limit=limit))
+        reach = np.minimum.reduceat(found[members], first) if len(gain) else np.zeros(0)
+        useful = (gain > 0) & np.isfinite(reach)
+        if limit >= INF / 10:
+            return found, reach
+        if useful.any():
+            unseen = gain[~np.isfinite(reach)].max(initial=1)
+            need = 2.5 * (reach[useful] / gain[useful]).min() * unseen + 1
+            if need <= limit:
+                return found, reach
+            limit = need
+        else:
+            limit = INF / 10
 
 
 # ----------------------------------------------------------------------------- method: bridge (new)
@@ -197,12 +218,17 @@ def solve_bridge(views, max_add=6, verbose=False):
                 if st["bad"][k] or st["blk_bad"][blk] < v.budget[blk]:
                     v.accepted[p] = True
                     st["blk_bad"][blk] += not st["bad"][k]; st["bad"][k] = True
-    src, dst = grid_edges(n)
+    dst, indptr = grid_graph(n)
     stride = (-n * n, -n, -1, 1, n, n * n)               # neighbours in index order
     M = np.zeros((n, n, n), bool)
     Mf = M.ravel()                                       # a view: writing to it writes M
+    members = np.argsort(flat, kind="stable")[np.count_nonzero(flat == 0):]
+    ends = np.cumsum(np.bincount(flat, minlength=K + 1)[1:])
+    first_of = np.r_[0, ends[:-1]] if K else ends
+    comp_cells = np.split(members, ends[:-1]) if K else []
     inM = np.zeros(K, bool)
     bridges, seeds, it, rejected = 0, 0, 0, 0
+    start = None                                         # cells to search from; None: search again from the whole solid
     no_tight = [np.zeros(len(v.S["cap"]) if v.kind == "qr" else 1, bool) for v in views]
     tight = [t.copy() for t in no_tight]
     while True:
@@ -215,14 +241,14 @@ def solve_bridge(views, max_add=6, verbose=False):
         gain = C @ unc
         options = []
         if M.any():
-            costs = [v.pixel_cost(d, v.state(d), t) for v, d, t in zip(views, dark, tight)]
-            cc = cell_cost(costs).ravel()
-            cc[Mf] = 0.0
-            w = np.where(cc[dst] >= INF, INF, cc[dst] + 1)
-            G = sparse.csr_matrix((w, (src, dst)), shape=(N3, N3))
-            dist = dijkstra(G, directed=True, indices=np.flatnonzero(Mf), min_only=True)
+            if start is None:
+                costs = [v.pixel_cost(d, v.state(d), t) for v, d, t in zip(views, dark, tight)]
+                cc = cell_cost(costs).ravel()
+                cc[Mf] = 0.0
+                G = sparse.csr_matrix((np.where(cc[dst] >= INF, INF, cc[dst] + 1), dst, indptr), shape=(N3, N3))
+                start, dist = np.flatnonzero(Mf), np.full(N3, np.inf)
+            dist, reach = search_shortlist(G, start, dist, members, first_of, np.where(inM, 0, gain))
             dist3 = dist.reshape(n, n, n)
-            reach = ndimage.minimum(dist3, lab, index=np.arange(1, K + 1))
             cand = np.flatnonzero((gain > 0) & ~inM & (reach < INF / 10))
             options = [(reach[k] / gain[k], k) for k in cand]
             # orphan pixels (no feasible cube on the ray): reach the cheapest cell on the ray
@@ -239,10 +265,14 @@ def solve_bridge(views, max_add=6, verbose=False):
             k = int(np.argmax(np.where(inM, -1, gain))) if K else -1
             if k < 0 or inM[k] or gain[k] <= 0:
                 break
-            Mf[flat == k + 1] = True; inM[k] = True
+            cells = comp_cells[k]
+            # a new seed changes no cost, so the finished search goes on from it, unless closed blocks open again
+            start = cells if M.any() and not any(t.any() for t in tight) else None
+            Mf[cells] = True; inM[k] = True
             seeds += 1
             tight = [t.copy() for t in no_tight]
             continue
+        start = None
         first = options[0][0]
         n_added = 0
         for score, k in options:
@@ -251,7 +281,7 @@ def solve_bridge(views, max_add=6, verbose=False):
             if isinstance(k, tuple):
                 ti = int(np.ravel_multi_index(k[1], (n, n, n)))
             else:
-                cells = np.flatnonzero(flat == k + 1)
+                cells = comp_cells[k]
                 ti = int(cells[np.argmin(dist[cells])])
             path = []
             at = ti                                      # walk back over exact distances, lowest index first
@@ -272,7 +302,7 @@ def solve_bridge(views, max_add=6, verbose=False):
                 continue
             bridges += sum(1 for i in path if not Vf.ravel()[i])
             if not isinstance(k, tuple):
-                Mf[flat == k + 1] = True; inM[k] = True
+                Mf[comp_cells[k]] = True; inM[k] = True
             n_added += 1
         if n_added:                                      # otherwise search again without the blocks that ran over
             tight = [t.copy() for t in no_tight]
