@@ -78,7 +78,7 @@ export function CenterLogoPanel() {
   };
 
   return (
-    <Panel id="logo" title="Logo" side="left">
+    <Panel id="logo" title="中央 Logo" side="left">
       <Field label="Logo 類型" htmlFor="clKind">
         <select id="clKind" className={inputClass} value={L.kind} onChange={(e) => set({ kind: e.target.value as CenterLogo["kind"] })}>
           <option value="none">{t("不放 Logo")}</option>

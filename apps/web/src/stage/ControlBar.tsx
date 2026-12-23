@@ -182,6 +182,7 @@ export function ControlBar() {
                     key={k}
                     type="button"
                     disabled={!url}
+                    aria-pressed={now}
                     title={url ? t("{d}：{u}", { d: t(DIR_NAME[k]), u: url }) : undefined}
                     onClick={() => url && go([k, ...VIEW_OF[k], k] as View)}
                     className={`${tap} flex min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2 py-0.5 text-left text-[11.5px] leading-4.25 transition-[background,color,box-shadow] duration-150 disabled:cursor-default disabled:opacity-65 ${

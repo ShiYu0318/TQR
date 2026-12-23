@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useThree } from "@react-three/fiber";
 import { TILE } from "@/lib/tile";
@@ -10,6 +10,7 @@ const unit = new THREE.BoxGeometry(1, 1, 1);
 function Filament({ boxes, colour }: { boxes: number[]; colour: string }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
   const material = useMemo(() => new THREE.MeshLambertMaterial(), []);
+  useEffect(() => () => material.dispose(), [material]);
   const count = boxes.length / 6, { vox } = TILE;
   const invalidate = useThree((s) => s.invalidate);
   useLayoutEffect(() => {

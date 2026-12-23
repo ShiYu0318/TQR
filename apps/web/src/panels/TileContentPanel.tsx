@@ -12,6 +12,7 @@ const ROWS: [key: keyof typeof TILE.links, name: string, azimuth: number, elevat
 /** QQR content: the demo tile's fixed links; a click turns the camera to that side. */
 export function TileContentPanel() {
   const setCamera = useStudio((s) => s.setCamera);
+  const reading = useStudio((s) => s.scan.key);
   const requestView = useStudio((s) => s.requestView);
   const t = useT();
   return (
@@ -33,11 +34,12 @@ export function TileContentPanel() {
             <button
               key={k}
               type="button"
+              aria-pressed={reading === k}
               onClick={() => {
                 setCamera({ spin: null });
                 requestView(az, el, useStudio.getState().camera.distanceCm);
               }}
-              className="grid cursor-pointer grid-cols-[2.4em_auto_minmax(0,1fr)] items-baseline gap-2 rounded-md border border-rule bg-sunk px-2 py-1 text-left text-[12.5px] text-muted hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="grid cursor-pointer grid-cols-[2.4em_auto_minmax(0,1fr)] items-baseline gap-2 rounded-md border border-rule bg-sunk px-2 py-1 text-left text-[12.5px] text-muted aria-pressed:border-accent hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <b className="font-semibold text-ink">{t(name)}</b>
               <span className="whitespace-nowrap text-accent">{t("網址")}</span>

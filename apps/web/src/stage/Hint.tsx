@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+import { throttleLatest } from "@/lib/throttle";
 import { useStudio } from "@/store";
 import { useStale } from "@/lib/useStale";
 import { useT } from "@/i18n";
@@ -30,5 +32,30 @@ export function Hint() {
       {main && <b className="font-semibold break-all">{main}</b>}
       {sub && <span className="text-xs text-muted">{sub}</span>}
     </div>
+  );
+}
+
+const SAY_MS = 2000;
+
+/** The latest scan result for screen readers. It changes several times a second while the model turns, so it is throttled. */
+export function ScanAnnouncer() {
+  const model = useStudio((s) => s.model);
+  const result = useStudio((s) => s.result);
+  const scan = useStudio((s) => s.scan);
+  const t = useT();
+  const [said, setSaid] = useState("");
+  const out = useRef<ReturnType<typeof throttleLatest<string>>>(null);
+  useEffect(() => {
+    const o = (out.current = throttleLatest(SAY_MS, setSaid));
+    return () => o.stop();
+  }, []);
+  const why = t(scan.reason, scan.vars);
+  const text =
+    !scan.ready || (model === "sil" && !result) ? "" : scan.key ? t("讀到：{u}", { u: scan.text! }) : scan.turn ? why : (scan.text ?? t("這個角度沒有解出碼")) + " " + why;
+  useEffect(() => out.current?.push(text), [text]);
+  return (
+    <p id="scanSaid" aria-live="polite" className="sr-only">
+      {said}
+    </p>
   );
 }

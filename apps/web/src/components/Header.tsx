@@ -24,7 +24,7 @@ export function Header() {
             Studio
           </span>
           <span className="self-center pb-1.5">
-            <Info topic="關於 TQR Studio" wide>
+            <Info topic="TQR Studio" wide>
               <h3>{t("關於 TQR Studio")}</h3>
               <p>{t("TQR 設計的是實體物件：從不同方向看，會讀到不同的 QR 碼。這個工作室在瀏覽器裡完成整個流程：輸入連結、生成模型、轉動檢查、下載列印檔。")}</p>
               <h3>{t("兩種模型")}</h3>

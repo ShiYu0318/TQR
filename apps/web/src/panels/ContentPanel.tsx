@@ -175,7 +175,7 @@ export function ContentPanel() {
       </Field>
       {design.mode === "2qr_logo" && (
         <div className="flex flex-col gap-2">
-          <Field label="側面的 Logo" htmlFor="logoKind" inline={false}>
+          <Field label="側面 Logo" htmlFor="logoKind" inline={false}>
             <select id="logoKind" className={inputClass} value={logo.kind} onChange={(e) => setLogo({ kind: e.target.value as LogoKind })}>
               <option value="heart">{t("愛心")}</option>
               <option value="star">{t("星星")}</option>

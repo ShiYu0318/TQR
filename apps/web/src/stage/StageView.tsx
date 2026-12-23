@@ -6,7 +6,7 @@ import { cmToSlider, sliderToCm } from "@/three/live";
 import { RightColumn } from "./RightColumn";
 import { ControlBar } from "./ControlBar";
 import { BusyOverlay } from "./BusyOverlay";
-import { Hint } from "./Hint";
+import { Hint, ScanAnnouncer } from "./Hint";
 import { StaleBadge } from "./StaleBadge";
 import { live, subscribeLive } from "@/three/live";
 import { scheduleScan } from "@/lib/scan";
@@ -157,6 +157,7 @@ export function StageView() {
         <Stage />
         <Hint />
         <StaleBadge />
+        <ScanAnnouncer />
       </div>
       <BusyOverlay />
       <ControlBar />
