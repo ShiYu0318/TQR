@@ -10,7 +10,8 @@ describe("scanHint", () => {
     expect(scanHint({ ...v3, azimuth: 45, elevation: ISO_ELEVATION })).toEqual({ turn: true, reason: "轉到上、前、側面即可讀碼" });
     expect(scanHint({ ...v3, azimuth: 45, mode: "2qr_wall" })).toEqual({ turn: true, reason: "轉到上面或前面即可讀碼" });
     expect(scanHint({ ...v3, model: "tile", elevation: 10 }).turn).toBe(true);
-    expect(scanHint({ ...v3, model: "tile", azimuth: 180, elevation: 40 }).turn).toBeUndefined();
+    for (const [azimuth, elevation, turn] of [[180, 40], [355, 36], [90, 54], [45, 80], [45, 45, true], [0, 65, true], [0, 30, true]] as [number, number, true?][])
+      expect(scanHint({ ...v3, model: "tile", azimuth, elevation }).turn, `${azimuth} ${elevation}`).toBe(turn);
   });
   it("names the wall or logo from both sides of its axis", () => {
     for (const azimuth of [90, 270]) {

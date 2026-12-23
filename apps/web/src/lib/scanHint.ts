@@ -23,13 +23,15 @@ export interface ScanHint {
   vars?: Record<string, number>;
 }
 
+// where the tile reads in simulation: the top code near the vertical, each side code from straight in front of its side
+const TOP_FROM = 75, SIDE = [35, 55], SIDE_TURN = 10;
 const NEAR = Math.cos((20 * Math.PI) / 180);
 
 export function scanHint(v: ViewState): ScanHint {
   const dir = dirOf(v.azimuth, v.elevation);
   if (v.model === "tile") {
-    const near = [dirOf(0, 90), ...[0, 90, 180, 270].map((a) => dirOf(a, 40))].some((d) => d.dot(dir) > VIEW_TOL);
-    return near ? { reason: "換個角度或距離試試" } : { turn: true, reason: "轉到正上方，或從四邊往下斜 40° 看，即可讀碼" };
+    const turned = Math.abs(((v.azimuth + 45) % 90) - 45), inRange = v.elevation >= TOP_FROM || (v.elevation >= SIDE[0] && v.elevation <= SIDE[1] && turned <= SIDE_TURN);
+    return inRange ? { reason: "換個角度或距離試試" } : { turn: true, reason: "轉到正上方，或從四邊往下斜 35° 到 55° 看（模擬範圍），即可讀碼" };
   }
   // top, front and side, each read from both ends of its axis
   const facing = [dirOf(0, 90), dirOf(0, 0), dirOf(90, 0)].map((d) => Math.abs(d.dot(dir)));
