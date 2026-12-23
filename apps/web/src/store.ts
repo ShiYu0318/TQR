@@ -79,7 +79,7 @@ export interface Camera {
 interface State {
   lang: Lang;
   model: Model;
-  /** which settings panels are open, by panel id; every panel starts closed on each visit */
+  /** which settings panels are open, by panel id; each visit starts with only the content panel open */
   panels: Record<string, boolean>;
   /** controls hidden from the 3D view */
   clean: boolean;
@@ -138,7 +138,7 @@ export const useStudio = create<State>()(
     (set) => ({
       lang: defaultLang(),
       model: "sil",
-      panels: {},
+      panels: { content: true },
       clean: false,
       design: {
         mode: "3qr",
@@ -211,7 +211,7 @@ export const useStudio = create<State>()(
       // per-viewer conveniences only; the design itself travels in share links and saved files
       partialize: (s) => ({ lang: s.lang, look: { backdrop: s.look.backdrop, floor: s.look.floor } }),
       merge: (saved, current) => {
-        // open panels saved by earlier versions are ignored: the page always opens with every panel closed
+        // open panels saved by earlier versions are ignored: the page always opens with only the content panel open
         const { panels: _ignored, ...p } = (saved ?? {}) as Partial<State>;
         return { ...current, ...p, look: { ...current.look, ...(p.look ?? {}) } };
       },
