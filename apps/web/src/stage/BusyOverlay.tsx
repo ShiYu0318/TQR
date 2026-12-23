@@ -19,7 +19,11 @@ function Elapsed({ since }: { since: number }) {
 }
 
 function Cover({ children }: { children: ReactNode }) {
-  return <div className="absolute inset-0 z-3 flex flex-col items-center justify-center gap-2.5 bg-[rgba(13,17,23,.65)] px-4 text-center font-mono text-sm text-ink">{children}</div>;
+  return (
+    <div className="absolute inset-0 z-3 grid place-items-center bg-[rgba(13,17,23,.65)] p-4 font-mono text-sm text-ink">
+      <div className="flex flex-col items-center gap-2.5 rounded-lg border border-rule bg-panel px-6 py-4 text-center">{children}</div>
+    </div>
+  );
 }
 
 /** Over the sculpture while it is being computed (never over the tile, which needs no solver), or when a restored

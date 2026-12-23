@@ -93,6 +93,7 @@ export function ContentPanel() {
   const design = useStudio((s) => s.design);
   const setDesign = useStudio((s) => s.setDesign);
   const setContent = useStudio((s) => s.setContent);
+  const setContentType = useStudio((s) => s.setContentType);
   useT();
   const [edit, setEdit] = useState(0);
   const views = design.mode === "3qr" ? 3 : 2;
@@ -147,7 +148,7 @@ export function ContentPanel() {
           id="ctype"
           className={inputClass}
           value={c.type}
-          onChange={(e) => e.target.value !== c.type && setContent(current, { type: e.target.value, fields: {} })}
+          onChange={(e) => setContentType(current, e.target.value)}
         >
           {Object.entries(CONTENT_TYPES).map(([k, d]) => (
             <option key={k} value={k}>{t(d.label)}</option>

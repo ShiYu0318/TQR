@@ -24,11 +24,12 @@ export default defineConfig(({ mode }) => {
       single
         ? null
         : VitePWA({
-            registerType: "autoUpdate",
+            // a new version waits for the viewer (src/lib/pwa.ts)
+            registerType: "prompt",
             manifest: {
               name: "TQR Studio",
               short_name: "TQR Studio",
-              description: "多視角 QR 設計工作室：設計從不同方向看是不同 QR 碼的實體模型。",
+              description: "多視角 QR 設計工作室 · Design objects that show a different QR code from each direction",
               lang: "zh-Hant",
               start_url: ".",
               display: "standalone",
@@ -42,6 +43,8 @@ export default defineConfig(({ mode }) => {
               ],
             },
             workbox: {
+              // the first visit works offline too, without a reload
+              clientsClaim: true,
               globPatterns: ["**/*.{js,css,html,wasm,svg,png}"],
               maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
               // share links carry the design in the hash, so every navigation is the app shell
@@ -61,7 +64,7 @@ export default defineConfig(({ mode }) => {
     worker: { format: single ? "iife" : "es", plugins: () => [triCore()] },
     // one three.js: drei helpers hoisted to the root would otherwise pick up the root devDependency (0.147)
     resolve: {
-      alias: [...(single ? [{ find: "@/lib/spawn", replacement: src("lib/spawn.single.ts") }] : []), { find: "@", replacement: src("") }],
+      alias: [...(single ? [{ find: "@/lib/spawn", replacement: src("lib/spawn.single.ts") }, { find: "@/lib/pwa", replacement: src("lib/pwa.single.ts") }] : []), { find: "@", replacement: src("") }],
       dedupe: ["three"],
     },
     // the solver lives in src/js at the repo root; let the dev server read it

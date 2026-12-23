@@ -81,6 +81,8 @@ interface State {
   /** controls hidden from the 3D view */
   clean: boolean;
   design: Design;
+  /** per view, what was typed into the content types it had before, so switching back brings it back */
+  typed: Record<string, Values>[];
   look: Look3D;
   camera: Camera;
   result: Result | null;
@@ -94,6 +96,8 @@ interface State {
   openDesign: string | null;
   /** something the whole page has to say (a shared link opened, ...), shown until dismissed */
   notice: Message | null;
+  /** loads the new version of the app that is ready, or null */
+  update: (() => void) | null;
   viewRequest: ViewRequest;
   busy: boolean;
   /** when the current generation started (ms) */
@@ -112,6 +116,7 @@ interface State {
   setClean(clean: boolean): void;
   setDesign(patch: Partial<Design>): void;
   setContent(i: number, content: Content): void;
+  setContentType(i: number, type: string): void;
   setLook(patch: Partial<Look3D>): void;
   setCamera(patch: Partial<Camera>): void;
   setModuleMm(model: Model, mm: number): void;
@@ -144,6 +149,7 @@ export const useStudio = create<State>()(
         sideLogo: { kind: "heart", text: "NCU", badge: true, budget: 10 },
         centerLogo: { kind: "none", text: "QR", font: "sans", style: "outline", size: 9, margin: 1, dx: 0, dy: 0, views: [0, 1, 2], image: null },
       },
+      typed: [{}, {}, {}],
       look: { look: "sil", shape: "cube", theme: "custom", backdrop: "graphite", floor: true, colors: DEFAULT_COLORS },
       camera: { distanceCm: 600, spin: null, spinSpeed: 21 },
       result: null,
@@ -152,6 +158,7 @@ export const useStudio = create<State>()(
       moduleMm: { sil: 3, tile: 5 },
       openDesign: null,
       notice: null,
+      update: null,
       viewRequest: { azimuth: 0, elevation: 0, distanceCm: 600, id: 0 },
       busy: false,
       busySince: 0,
@@ -173,6 +180,15 @@ export const useStudio = create<State>()(
           const next = [...s.design.content] as Design["content"];
           next[i] = content;
           return { design: { ...s.design, content: next } };
+        }),
+      setContentType: (i, type) =>
+        set((s) => {
+          const old = s.design.content[i];
+          if (old.type === type) return s;
+          const content = [...s.design.content] as Design["content"], typed = [...s.typed];
+          content[i] = { type, fields: typed[i][type] ?? {} };
+          typed[i] = { ...typed[i], [old.type]: old.fields };
+          return { design: { ...s.design, content }, typed };
         }),
       setLook: (patch) => set((s) => ({ look: { ...s.look, ...patch } })),
       setCamera: (patch) => set((s) => ({ camera: { ...s.camera, ...patch } })),

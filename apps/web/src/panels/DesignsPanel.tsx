@@ -12,6 +12,7 @@ import {
   newDesign,
   renameDesign,
   saveNew,
+  splitName,
   updateDesign,
   type DesignRecord,
 } from "@/lib/designs";
@@ -41,16 +42,16 @@ export function DesignsPanel() {
   const lang = useStudio((s) => s.lang);
   const [items, setItems] = useState<DesignRecord[]>([]);
   const current = useStudio((s) => s.openDesign);
-  const [durable, setDurable] = useState(true);
+  const [volatile, setVolatile] = useState<"refused" | "blocked" | null>(null);
   const [note, setNote] = useState<Message | Message[] | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const file = useRef<HTMLInputElement>(null);
 
-  const refresh = async () => setItems(await listDesigns());
+  const refresh = () => listDesigns().then(setItems, () => {}); // unreadable: keep the list on screen
   useEffect(() => {
-    void designStore().then((s) => setDurable(s.durable));
+    void designStore().then((s) => setVolatile(s.durable ? null : (s.reason ?? "refused")));
     void refresh();
     return () => clearTimeout(timer.current);
   }, []);
@@ -61,8 +62,12 @@ export function DesignsPanel() {
     try {
       await work();
       setNote(done);
-    } catch {
-      setNote(msg("這個瀏覽器不允許儲存（例如無痕模式）。可以改用匯出 JSON。"));
+    } catch (e) {
+      setNote(
+        (e as Error)?.name === "QuotaExceededError"
+          ? msg("瀏覽器的儲存空間已滿，這次沒有存到。請刪除不需要的設計，或改用匯出。")
+          : msg("這次沒有完成，瀏覽器回報：{e}。可以改用匯出保留設計。", { e: String((e as Error)?.message || (e as Error)?.name || e) }),
+      );
     }
     await refresh();
   };
@@ -146,7 +151,13 @@ export function DesignsPanel() {
           {t("新設計")}
         </button>
       </div>
-      {!durable && <p className="m-0 text-xs leading-snug text-warn">{t("這個瀏覽器不允許長期儲存，關掉頁面後清單就會消失。要保留請用匯出。")}</p>}
+      {volatile && (
+        <p className="m-0 text-xs leading-snug text-warn">
+          {volatile === "blocked"
+            ? t("另一個分頁開著舊版的 TQR Studio，暫時讀不到已儲存的設計。請關掉其他分頁再重新載入；在這之前存的設計，關掉頁面後就會消失。")
+            : t("這個瀏覽器不允許長期儲存，關掉頁面後清單就會消失。要保留請用匯出。")}
+        </p>
+      )}
       {items.length ? (
         <ul className="m-0 flex max-h-[330px] list-none flex-col gap-1.5 overflow-y-auto p-0 scrollbar-thin" id="designList" aria-label={t("我的設計")}>
           {items.map((d) => (
@@ -167,8 +178,9 @@ export function DesignsPanel() {
                     }}
                   />
                 ) : (
-                  <b className="truncate text-[13px] font-semibold" title={d.name}>
-                    {d.name}
+                  <b className="flex text-[13px] font-semibold" title={d.name}>
+                    <span className="truncate">{splitName(d.name)[0]}</span>
+                    <span className="flex-none whitespace-pre">{splitName(d.name)[1]}</span>
                   </b>
                 )}
                 <span className="text-[11px] text-muted tabular-nums">

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Result } from "@tqr/tri-core";
 import { useStudio } from "@/store";
 import { memoryStore } from "./designStore";
-import { currentId, deleteDesign, duplicateDesign, exportAll, importText, listDesigns, loadDesign, newDesign, renameDesign, saveNew, updateDesign, useStore } from "./designs";
+import { currentId, deleteDesign, duplicateDesign, exportAll, importText, listDesigns, loadDesign, newDesign, renameDesign, saveNew, splitName, updateDesign, useStore } from "./designs";
 import { getState } from "./share";
 
 vi.mock("./actions", () => ({
@@ -66,6 +66,15 @@ describe("my designs", () => {
     expect(list.map((d) => d.id)).toEqual([copy.id]);
     expect(currentId()).toBeNull();
   });
+  it("marks duplicates so that the mark can be told from a long name", async () => {
+    const a = await saveNew("a very long name");
+    const b = (await duplicateDesign(a.id))!, c = (await duplicateDesign(b.id))!;
+    expect(b.name).toBe("a very long name（副本）");
+    expect(c.name).toBe("a very long name（副本 2）");
+    expect(splitName(c.name)).toEqual(["a very long name", "（副本 2）"]);
+    expect(splitName("x (copy 3)")).toEqual(["x", " (copy 3)"]);
+    expect(splitName("plain")).toEqual(["plain", ""]);
+  });
   it("opens a design with its saved sculpture, or solves again without one", async () => {
     const s = useStudio.getState();
     s.setContent(0, url("https://s.gd/kept"));
@@ -86,7 +95,10 @@ describe("my designs", () => {
   });
   it("moves the old plain list over once", async () => {
     memory.set("tqr.saved", JSON.stringify([{ name: "old one", state: getState() }]));
-    useStore(memoryStore()); // a fresh store runs the move on first use
+    useStore(memoryStore()); // a store that will not last must not take the only copy
+    await listDesigns();
+    expect(memory.has("tqr.saved")).toBe(true);
+    useStore({ ...memoryStore(), durable: true });
     const { designStore } = await import("./designs");
     await designStore();
     const list = await listDesigns();

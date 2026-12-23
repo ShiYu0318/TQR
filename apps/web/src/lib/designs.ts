@@ -4,10 +4,11 @@ import { useStudio } from "@/store";
 import { t } from "@/i18n";
 import { captureView } from "@/three/Scanner";
 import { contentTitle } from "./content";
+import { sculptureThumb } from "./thumbnail";
 import { getState, setState, type SavedState } from "./share";
 import { cancelGenerate, generate, showResult } from "./actions";
 import { currentId, setCurrent } from "./current";
-import { indexedDbStore, memoryStore, type DesignRecord, type DesignStore } from "./designStore";
+import { openStore, type DesignRecord, type DesignStore } from "./designStore";
 
 export type { DesignRecord } from "./designStore";
 export { currentId } from "./current";
@@ -22,12 +23,10 @@ export function useStore(store: DesignStore) {
 }
 
 export function designStore(): Promise<DesignStore> {
-  storeReady ??= (typeof indexedDB === "undefined" ? Promise.resolve(memoryStore()) : indexedDbStore().catch(() => memoryStore())).then(
-    async (store) => {
-      await moveOldList(store);
-      return store;
-    },
-  );
+  storeReady ??= openStore().then(async (store) => {
+    await moveOldList(store);
+    return store;
+  });
   return storeReady;
 }
 
@@ -40,7 +39,7 @@ async function moveOldList(store: DesignStore) {
       const item = list[i];
       if (item?.state) await store.put({ id: newId(), name: String(item.name || t("未命名")), state: item.state, thumb: null, result: null, created: now - i, updated: now - i });
     }
-    localStorage.removeItem(OLD_LIST);
+    if (store.durable) localStorage.removeItem(OLD_LIST); // a store in memory would lose them
   } catch {
     /* nothing to move */
   }
@@ -65,8 +64,16 @@ function currentResult(): DesignRecord["result"] {
   return { result: s.result, links: s.links };
 }
 
-/** a 240 px wide picture of the view, or null where there is no view (tests) */
+/**
+ * A 240 px wide picture of the design: the sculpture in solid shading (on screen it is often a flat black silhouette),
+ * the tile as on screen. Null where there is nothing to show yet.
+ */
 async function thumbnail(): Promise<string | null> {
+  const s = useStudio.getState();
+  if (s.model === "sil") {
+    const kept = currentResult();
+    return kept && sculptureThumb(kept.result, s.look.colors.model);
+  }
   if (!captureView || typeof document === "undefined") return null;
   try {
     const picture = await createImageBitmap(await captureView());
@@ -92,7 +99,7 @@ export async function saveNew(name?: string): Promise<DesignRecord> {
 export async function updateDesign(id: string): Promise<DesignRecord | null> {
   const store = await designStore(), old = await store.get(id);
   if (!old) return null;
-  const record = { ...old, state: getState(), thumb: (await thumbnail()) ?? old.thumb, result: currentResult(), updated: Date.now() };
+  const record = { ...old, state: getState(), thumb: await thumbnail(), result: currentResult(), updated: Date.now() };
   await store.put(record);
   setCurrent(id);
   return record;
@@ -103,10 +110,28 @@ export async function renameDesign(id: string, name: string) {
   if (old && name.trim()) await store.put({ ...old, name: name.trim(), updated: Date.now() });
 }
 
+// the mark a duplicate gets, in either language: " (copy)", " (copy 2)"
+const COPY_MARK = /\s*(?:（副本(?: \d+)?）|\(copy(?: \d+)?\))$/;
+
+/** a name and its copy mark, so a long name can be shortened without losing the mark */
+export function splitName(name: string): [base: string, mark: string] {
+  const at = name.search(COPY_MARK);
+  return at < 0 ? [name, ""] : [name.slice(0, at), name.slice(at)];
+}
+
+/** the first free "name (copy)", "name (copy 2)", ... */
+function copyName(name: string, taken: Set<string>): string {
+  const [n] = splitName(name);
+  let copy = t("{n}（副本）", { n });
+  for (let k = 2; taken.has(copy); k++) copy = t("{n}（副本 {k}）", { n, k });
+  return copy;
+}
+
 export async function duplicateDesign(id: string): Promise<DesignRecord | null> {
   const store = await designStore(), old = await store.get(id);
   if (!old) return null;
-  const now = Date.now(), copy = { ...old, id: newId(), name: t("{n}（副本）", { n: old.name }), created: now, updated: now };
+  const taken = new Set((await store.all()).map((d) => d.name));
+  const now = Date.now(), copy = { ...old, id: newId(), name: copyName(old.name, taken), created: now, updated: now };
   await store.put(copy);
   return copy;
 }
@@ -176,6 +201,7 @@ export function newDesign() {
   useStudio.setState({
     model: "sil",
     design: start.design,
+    typed: start.typed,
     look: { ...start.look, backdrop: s.look.backdrop, floor: s.look.floor },
     moduleMm: start.moduleMm,
   });
