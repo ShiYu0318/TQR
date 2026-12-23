@@ -21,7 +21,7 @@ export function OutputPanel() {
   const [border, setBorder] = useState(4);
   const [name, setName] = useState("tqr");
   const [draft, setDraft] = useState(String(mm));
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false); // the file is being built, off the main thread
   const [msg, setMsg] = useState<{ text: string; bad?: boolean }>({ text: "" });
 
   useEffect(() => setDraft(String(mm)), [mm, model]);
@@ -37,7 +37,7 @@ export function OutputPanel() {
 
   const run = async () => {
     setBusy(true);
-    setMsg({ text: t("產生網格中…") });
+    setMsg({ text: "" });
     try {
       setMsg({ text: await download({ format, name, view, border }) });
     } catch (e) {
@@ -120,10 +120,12 @@ export function OutputPanel() {
         type="button"
         id="dlBtn"
         disabled={busy}
+        aria-busy={busy}
         onClick={() => void run()}
-        className="mt-1 w-full cursor-pointer rounded-lg border border-accent bg-accent px-2.5 py-3 text-[15px] font-bold tracking-[.06em] text-accent-ink disabled:cursor-wait disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="mt-1 flex w-full items-center justify-center gap-2 cursor-pointer rounded-lg border border-accent bg-accent px-2.5 py-3 text-[15px] font-bold tracking-[.06em] text-accent-ink disabled:cursor-wait disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
-        {t("下載")}
+        {busy && <span aria-hidden="true" className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />}
+        {t(busy ? "產生檔案中…" : "下載")}
       </button>
       <p id="dlMsg" aria-live="polite" className={`m-0 min-h-lh text-xs leading-snug ${msg.bad ? "text-bad" : "text-muted"}`}>
         {msg.text}

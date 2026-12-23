@@ -170,7 +170,7 @@
  "3MF（雙色零件）": "3MF (two-colour parts)",
  "檔名": "File name",
  "下載": "Download",
- "產生網格中…": "Building the mesh…",
+ "產生檔案中…": "Building the file…",
  "請先產生模型。": "Generate a model first.",
  "已下載 {f}：{t} 個三角形、{p} 件，約 {kb} KB。": "Downloaded {f}: {t} triangles, {p} piece(s), about {kb} KB.",
  "容錯率": "Error correction",

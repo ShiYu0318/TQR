@@ -1,8 +1,8 @@
 // The files as a slicer reads them: parse each one back and check units, size, volume and that it is a closed solid.
 import { describe, expect, it } from "vitest";
 import { TILE } from "@/lib/tile";
-import { threeMF } from "./formats";
-import { buildMesh, isClosed, tileParts, type Part } from "./mesh";
+import { buildFile } from "./job";
+import { isClosed, tileParts, type Part } from "./mesh";
 
 interface Read {
   verts: number[];
@@ -75,8 +75,7 @@ function expectSolid(read: Read, want: { volume: number; size: number[] }) {
 describe("3MF", () => {
   it("the tile's two parts are closed solids without flat triangles", async () => {
     const parts = tileParts(TILE, 5, { dark: "#111111", light: "#eeeeee" });
-    const meshes = await Promise.all(parts.map(async (p) => ({ ...p, mesh: await buildMesh(p.boxes, p.scale) })));
-    const { unit, objects } = await read3mf(threeMF(meshes));
+    const { unit, objects } = await read3mf((await buildFile("3mf", parts)).blob);
     expect(unit).toBe("millimeter");
     expect(objects.map((o) => o.name)).toEqual(["light", "dark"]);
     objects.forEach((o, i) => expectSolid(o, expected(parts[i])));

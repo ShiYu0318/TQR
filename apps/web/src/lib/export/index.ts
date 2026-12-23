@@ -1,16 +1,14 @@
 // What the output panel downloads: printable meshes of the model on screen, the silhouette QR of one view, or the view.
-import wasmUrl from "manifold-3d/manifold.wasm?url";
 import { useStudio } from "@/store";
 import { cellFacts } from "@/three/colouring";
 import { farDistanceCm, occupiedCells } from "@/three/geometry";
 import { captureView } from "@/three/Scanner";
 import { TILE } from "@/lib/tile";
 import { t } from "@/i18n";
-import { objText, saveBlob, stlBinary, threeMF } from "./formats";
-import { buildMesh, sculptureParts, setManifoldWasm, tileParts, type Part } from "./mesh";
+import { saveBlob } from "./formats";
+import { sculptureParts, tileParts, type Part } from "./mesh";
 import { silhouetteImage, silhouettePng, silhouetteSvg } from "./twoD";
-
-setManifoldWasm(wasmUrl);
+import { buildInWorker } from "./worker";
 
 export type Format = "stl" | "obj" | "3mf" | "png-view" | "png-qr" | "svg-qr";
 export const FORMATS: [Format, string][] = [
@@ -86,27 +84,10 @@ export async function download(o: ExportOptions): Promise<string> {
     saveBlob(o.format === "svg-qr" ? new Blob([silhouetteSvg(n, S, o.border)], { type: "image/svg+xml" }) : await silhouettePng(n, S, o.border), name);
     return t("已下載 {f}。", { f: name });
   }
-  const parts = modelParts(), meshes = [];
-  for (const p of parts) meshes.push({ name: p.name, color: p.color, mesh: await buildMesh(p.boxes, p.scale) });
-  let blob: Blob, name: string, tris: number, pieces: string | number, closed: boolean;
-  if (o.format === "3mf") {
-    blob = threeMF(meshes);
-    name = base + ".3mf";
-    tris = meshes.reduce((s, m) => s + m.mesh.tris.length / 3, 0);
-    pieces = meshes.map((m) => m.mesh.pieces).join("+");
-    closed = meshes.every((m) => m.mesh.closed);
-  } else {
-    // one solid: the parts fused together
-    const whole = parts.length > 1 ? await buildMesh(parts.flatMap((p) => Array.from(p.boxes)), parts[0].scale) : meshes[0].mesh;
-    blob = o.format === "stl" ? stlBinary(whole) : objText([{ name: "tqr", mesh: whole }]);
-    name = `${base}.${o.format}`;
-    tris = whole.tris.length / 3;
-    pieces = whole.pieces;
-    closed = whole.closed;
-  }
+  const { blob, triangles, pieces, closed } = await buildInWorker(o.format, modelParts()), name = `${base}.${o.format}`;
   saveBlob(blob, name);
   return (
-    t("已下載 {f}：{t} 個三角形、{p} 件，約 {kb} KB。", { f: name, t: tris.toLocaleString(), p: pieces, kb: Math.round(blob.size / 1024) }) +
+    t("已下載 {f}：{t} 個三角形、{p} 件，約 {kb} KB。", { f: name, t: triangles.toLocaleString(), p: pieces.join("+"), kb: Math.round(blob.size / 1024) }) +
     " " +
     t(closed ? "網格水密。" : "注意：網格有未封閉的邊，切片前請先修復。")
   );
