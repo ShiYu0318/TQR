@@ -180,7 +180,7 @@ function Presets() {
       >
         <Label>{t("快速設定")}</Label>
       </Labelled>
-      <div className="grid grid-cols-3 gap-1.5" id="presets">
+      <div className="grid grid-cols-3 gap-1.5" id="printPresets">
         {PRESET_IDS.map((id) => {
           const p = PRESETS[id], b = contentBudget({ ...design, ...p.design }, p.moduleMm);
           return (
