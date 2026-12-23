@@ -26,7 +26,7 @@ flat tile version carries five codes, one from straight above and one from each 
 - **Egg-crate tile.** Each QR module is an open cell. Its four walls and its floor are coloured separately, so a viewer
   standing north sees one code, a viewer standing east sees another, and so on.
 
-TQR Studio is the browser app for designing these: type the links, turn the model in 3D, see which link decodes from
+[TQR Studio](https://blog.4yu.dev/TQR/) is the browser app for designing these: type the links, turn the model in 3D, see which link decodes from
 the current angle and export files for printing.
 
 ## Layout
