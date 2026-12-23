@@ -108,12 +108,18 @@ export async function buildMesh(boxes: Boxes, scale: number): Promise<Mesh> {
   return { verts, tris, closed, pieces };
 }
 
+/** the fine grid of an exported sculpture: struts are one unit wide, so their real width is moduleMm / k */
+export function gridOf(strutWidth: number, moduleMm: number) {
+  const k = Math.max(2, Math.round(1 / strutWidth));
+  return { k, scale: moduleMm / k };
+}
+
 /**
  * The sculpture as printable parts: the body (cubes + struts) and, as a second part, the cubes under the finder
  * squares, so a two-material printer can give the finders their own colour. Strut width sets the fine grid: k = 1/width.
  */
 export function sculptureParts(r: Result, strutWidth: number, moduleMm: number, finder: Set<number>, colors: { model: string; finder: string }): Part[] {
-  const k = Math.max(2, Math.round(1 / strutWidth)), scale = moduleMm / k;
+  const { k, scale } = gridOf(strutWidth, moduleMm);
   const body = cubeBoxes(r, k, (c) => !finder.has(c)).concat(strutBoxes(r, k));
   const parts: Part[] = [{ name: "body", color: colors.model, boxes: Int32Array.from(body), scale }];
   if (finder.size) parts.push({ name: "finder", color: colors.finder, boxes: Int32Array.from(cubeBoxes(r, k, (c) => finder.has(c))), scale });

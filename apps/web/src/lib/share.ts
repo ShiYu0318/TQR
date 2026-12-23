@@ -8,6 +8,7 @@ import { LOGO_FONTS, type CenterLogo } from "./centerLogo";
 import type { LogoKind } from "./sideLogo";
 import { TILE_LIMITS, type TileDesign } from "./tile";
 import { MAX_BASE } from "./redirect";
+import { PROCESS_IDS } from "./print";
 import { msg } from "@/i18n/message";
 import { BACKDROPS, GRADIENTS, PIECE_PALETTES, THEMES, type Colors } from "@/three/palette";
 
@@ -45,19 +46,22 @@ export interface SavedState {
   tile?: { c: { t: string; f: Values }[]; ec: Level; ver: number; h: number; b: number };
   /** changeable links: on or off, and the site's address; left out while unused */
   fwd?: { on: boolean; b: string };
+  /** how it is printed (absent in links from before this existed) */
+  print?: { proc: string };
   /** where the camera looks from, when the link was shared with its view */
   view?: SharedView;
 }
 
 /** the settings on screen; with `withView`, also where the camera looks from */
 export function getState(withView = false): SavedState {
-  const { model, design: d, look: l, moduleMm, camera, tile } = useStudio.getState(), c = l.colors, { image, ...clogo } = d.centerLogo;
+  const { model, design: d, look: l, moduleMm, camera, tile, print: p } = useStudio.getState(), c = l.colors, { image, ...clogo } = d.centerLogo;
   const view = withView ? { view: { az: +live.azimuth.toFixed(1), el: +live.elevation.toFixed(1), cm: Math.round(camera.distanceCm) } } : {};
   return {
     v: 1, model, mode: d.mode, content: d.content.map((x) => ({ t: x.type, f: x.fields })), ec: d.level, ver: String(d.version),
     logo: { k: d.sideLogo.kind, txt: d.sideLogo.text, badge: d.sideLogo.badge, lb: d.sideLogo.budget },
     method: d.method, relaxed: d.relaxed, budget: d.budget, strut: d.strut, look: l.look, bg: l.backdrop, floor: l.floor, shape: l.shape,
     theme: l.theme, mod: { ...moduleMm },
+    print: { proc: p.process },
     clogo: { ...clogo, views: [...clogo.views], img: image ? { s: image.size, b: image.bits.join("") } : null },
     colors: {
       model: c.model, finder: c.finder, dark: c.dark, light: c.light, base: c.base, bridge: c.bridge, strut: c.strut, main: c.main,
@@ -111,7 +115,7 @@ export function setState(saved: Partial<SavedState> | null | undefined) {
   if (s.v !== 1 || !Array.isArray(s.content)) throw new Error("bad settings");
   const st = useStudio.getState(), start = useStudio.getInitialState(), d = start.design, l = start.look;
   const content = d.content.map((c, i) => readContent((s.content as unknown[])[i]) ?? c) as Design["content"];
-  const lg = obj(s.logo), L = obj(s.clogo), sc = obj(s.colors), mod = obj(s.mod), fwd = obj(s.fwd);
+  const lg = obj(s.logo), L = obj(s.clogo), sc = obj(s.colors), mod = obj(s.mod), fwd = obj(s.fwd), pr = obj(s.print);
   const design: Design = {
     content,
     mode: oneOf(s.mode, ["3qr", "2qr_wall", "2qr_logo"] as Mode[], d.mode),
@@ -170,6 +174,7 @@ export function setState(saved: Partial<SavedState> | null | undefined) {
     floor: typeof s.floor === "boolean" ? s.floor : st.look.floor,
   });
   (["sil", "tile"] as Model[]).forEach((k) => st.setModuleMm(k, num(mod[k], 1, 20, start.moduleMm[k])));
+  st.setPrint({ process: oneOf(pr.proc, PROCESS_IDS, start.print.process) });
   const model = oneOf(s.model, ["sil", "tile"] as Model[], start.model);
   if (model !== st.model) st.setModel(model);
   const { az, el, cm } = obj(s.view);

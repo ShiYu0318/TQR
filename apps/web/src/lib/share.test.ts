@@ -11,6 +11,7 @@ describe("share tokens", () => {
     st.setDesign({ centerLogo: { ...st.design.centerLogo, kind: "image", views: [1], image: { size: 3, bits: [1, 0, 1, 0, 1, 0, 1, 0, 1] } } });
     st.setLook({ look: "pieces", shape: "rounded", backdrop: "paper", floor: false, colors: { ...st.look.colors, palette: "neon", fill: "gradient", gradDir: "diag", model: "#123456" } });
     st.setModuleMm("sil", 4.5);
+    st.setPrint({ process: "sla" });
     const before = getState(), tok = encodeState(before);
     expect(tok.startsWith("s1.")).toBe(true);
     expect(tok).toMatch(/^s1\.[A-Za-z0-9_-]+$/);
@@ -47,6 +48,7 @@ describe("share tokens", () => {
       v: 1, model: ["tile"], mode: {}, ec: 1, ver: "2.5", method: null, relaxed: "yes", budget: "80", strut: NaN, look: 3, bg: "constructor",
       theme: "toString", shape: [], mod: "x", colors: { model: ["#123456"], pal: "constructor", grad: "valueOf" }, floor: "no", view: { az: "0", el: null, cm: {} },
       content: [{ t: "constructor", f: {} }, null, 7],
+      print: { proc: "constructor" },
       logo: { k: {}, txt: { a: 1 }, badge: "true", lb: "9" },
       clogo: { kind: "image", text: 5, font: "constructor", size: 9.5, margin: "1", dx: [], views: "012", img: { s: 32, b: "101" } },
     };
@@ -145,6 +147,7 @@ describe("tokens from strangers", () => {
     // an s1 token as shared before s2 existed, without the later fields
     const old = "s1." + Buffer.from(JSON.stringify({ v: 1, model: "sil", mode: "2qr_wall", content: [{ t: "url", f: { url: "https://例子.tw" } }, { t: "text", f: { text: "x" } }], ec: "Q", ver: "0" })).toString("base64url");
     setState(await decodeShare(old));
+    expect(useStudio.getState().print).toEqual(useStudio.getInitialState().print);
     expect(getState()).toMatchObject({ mode: "2qr_wall", ec: "Q", content: [{ f: { url: "https://例子.tw" } }, { t: "text" }, { t: "url" }] });
   });
 });

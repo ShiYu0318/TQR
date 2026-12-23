@@ -6,6 +6,7 @@ import type { Values } from "@/lib/content";
 import type { SideLogo } from "@/lib/sideLogo";
 import type { CenterLogo } from "@/lib/centerLogo";
 import type { Redirect } from "@/lib/redirect";
+import { DEFAULT_PRINT, type PrintSettings } from "@/lib/print";
 import { defaultLang, setLanguage } from "@/i18n";
 import type { Message } from "@/i18n/message";
 import { tileStart, type TileDesign, type TileState } from "@/lib/tile";
@@ -101,6 +102,8 @@ interface State {
   generatedWith: Design | null;
   /** physical module size in mm, per model */
   moduleMm: Record<Model, number>;
+  /** printing process and the parts added for printing */
+  print: PrintSettings;
   /** id of the saved design being edited, or null */
   openDesign: string | null;
   /** something the whole page has to say (a shared link opened, ...), shown until dismissed */
@@ -132,6 +135,7 @@ interface State {
   setLook(patch: Partial<Look3D>): void;
   setCamera(patch: Partial<Camera>): void;
   setModuleMm(model: Model, mm: number): void;
+  setPrint(patch: Partial<PrintSettings>): void;
   setResult(result: Result | null, links?: string[], design?: Design | null): void;
   requestView(azimuth: number, elevation: number, distanceCm?: number): void;
   setBusy(busy: boolean, message?: Message | null): void;
@@ -170,6 +174,7 @@ export const useStudio = create<State>()(
       links: [],
       generatedWith: null,
       moduleMm: { sil: 3, tile: 5 },
+      print: DEFAULT_PRINT,
       openDesign: null,
       notice: null,
       update: null,
@@ -216,6 +221,7 @@ export const useStudio = create<State>()(
       setLook: (patch) => set((s) => ({ look: { ...s.look, ...patch } })),
       setCamera: (patch) => set((s) => ({ camera: { ...s.camera, ...patch } })),
       setModuleMm: (model, mm) => set((s) => ({ moduleMm: { ...s.moduleMm, [model]: Math.max(1, Math.min(20, mm)) } })),
+      setPrint: (patch) => set((s) => ({ print: { ...s.print, ...patch } })),
       setResult: (result, links = [], design = null) => set({ result, links, generatedWith: design, ask: false }),
       requestView: (azimuth, elevation, distanceCm) =>
         set((s) => ({ viewRequest: { azimuth, elevation, distanceCm, id: s.viewRequest.id + 1 } })),
