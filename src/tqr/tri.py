@@ -16,6 +16,8 @@ Connectivity modes
             paid for from the QR error-correction budget (repeat darkening of the same ray / codeword is free)
   strut   : thin struts along module boundaries connect the islands (they only touch don't-care pixels)
 """
+import warnings
+
 import numpy as np
 from scipy import ndimage, sparse
 from scipy.sparse.csgraph import dijkstra
@@ -549,7 +551,11 @@ def solve_free_greedy(views, use_budget=True, seed=0):
 
 def solve_free_milp(views, use_budget=True, time_limit=120, lam=2.0):
     """Exact minimum cube count (HiGHS). QR black data modules may go white inside the per-block budget;
-    wall/logo pixels are soft (penalty lam each); QR function modules are hard."""
+    wall/logo pixels are soft (penalty lam each); QR function modules are hard.
+
+    A dark function module that no cube can cover makes the design infeasible: status is then 2, as HiGHS numbers it, a
+    RuntimeWarning is given and `skipped` counts these modules. V, gap, lower_bound and rest_status (what HiGHS said)
+    describe the design without them."""
     from scipy.optimize import milp, LinearConstraint, Bounds
     n = views[0].T.shape[0]
     Vf = feasible_set(views)
@@ -602,7 +608,9 @@ def solve_free_milp(views, use_budget=True, time_limit=120, lam=2.0):
     x = res.x[:nc] > 0.5 if res.x is not None else np.zeros(nc, bool)
     V = np.zeros((n, n, n), bool)
     V[tuple(cells[x].T)] = True
-    return V, {"status": int(res.status), "gap": getattr(res, "mip_gap", None), "skipped": skipped,
+    if skipped:
+        warnings.warn(f"infeasible: {skipped} dark function modules cannot be covered by any cube", RuntimeWarning, stacklevel=2)
+    return V, {"status": 2 if skipped else int(res.status), "rest_status": int(res.status), "gap": getattr(res, "mip_gap", None), "skipped": skipped,
                "lower_bound": getattr(res, "mip_dual_bound", None)}
 
 
