@@ -1,11 +1,11 @@
 import { useEffect } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { asScanned, readTarget } from "./silhouette";
+import { FIELD, WHITE, asScanned, readTarget } from "./silhouette";
 
 /** renders the frame a scanner would see and returns its pixels; set by <Scanner/> while the canvas lives */
 export let captureScan: (() => Promise<ImageData>) | null = null;
-/** the view exactly as on screen, as a PNG; set by <Scanner/> while the canvas lives */
+/** the view on screen as a PNG, a silhouette on plain white; set by <Scanner/> while the canvas lives */
 export let captureView: (() => Promise<Blob>) | null = null;
 
 const MIN_WIDTH = 900; // rendered frames below ~900 px wide decode poorly
@@ -39,8 +39,13 @@ export function Scanner({ backlitForScan, modules }: { backlitForScan: boolean; 
       return readTarget(gl, target, buffer); // handed over to the scan worker
     };
     captureView = () => {
+      const shown = scene.background;
+      if (shown === FIELD) scene.background = WHITE;
       gl.render(scene, camera);
-      return new Promise((res, rej) => gl.domElement.toBlob((b) => (b ? res(b) : rej(new Error("toBlob failed"))), "image/png"));
+      const png = new Promise<Blob>((res, rej) => gl.domElement.toBlob((b) => (b ? res(b) : rej(new Error("toBlob failed"))), "image/png"));
+      scene.background = shown;
+      if (shown === FIELD) gl.render(scene, camera); // toBlob has its copy; the stage never shows the white one
+      return png;
     };
     return () => {
       captureScan = null;

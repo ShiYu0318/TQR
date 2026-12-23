@@ -6,6 +6,7 @@ import { placeholder } from "@/lib/solve";
 import { Backdrop } from "./Backdrop";
 import { CameraRig } from "./CameraRig";
 import { casingWall, standFor } from "@/lib/extras";
+import type { Box } from "@/lib/slantZoom";
 import { Extras } from "./Extras";
 import { Sculpture } from "./Sculpture";
 import { Tile, tileFootprint } from "./Tile";
@@ -71,6 +72,14 @@ export function Stage() {
   // framed around the sculpture's centre, with room for a stand or a casing
   const side = shown.n * moduleMm, reach = stand ? Math.max(...stand.lo.map((x) => -x * stand.scale), stand.hi[0] * stand.scale - side, stand.hi[1] * stand.scale - side) : 0;
   const size = tile ? footprint[0] : Math.max((side + 2 * casing) * 1.25, stand ? (side + 2 * reach) * 1.2 : 0);
+  const keep = useMemo<Box[]>(() => {
+    if (!stand || tile) return [];
+    const box = ([x0, y0, z0, x1, y1, z1]: number[]): Box => {
+      const at = (v: number) => v * stand.scale - side / 2; // the sculpture's axes to the scene's
+      return [[at(x0), at(z0), -at(y1)], [at(x1), at(z1), -at(y0)]];
+    };
+    return [box([...stand.lo, ...stand.hi]), ...(stand.panel && look.look !== "sil" ? [box(stand.panel)] : [])];
+  }, [stand, tile, side, look.look]);
   return (
     <Canvas
       className="block h-full w-full touch-none"
@@ -94,7 +103,7 @@ export function Stage() {
         </>
       )}
       {/* the tile is never seen from under the table */}
-      <CameraRig size={size} minPolar={0.001} maxPolar={tile ? Math.PI / 2 - 0.02 : Math.PI - 0.001} />
+      <CameraRig size={size} keep={keep} minPolar={0.001} maxPolar={tile ? Math.PI / 2 - 0.02 : Math.PI - 0.001} />
       <SpinDriver />
       <Scanner backlitForScan={model === "sil" && look.look !== "sil"} modules={tile ? tileModel.n : shown.n} />
       <Film size={size} />

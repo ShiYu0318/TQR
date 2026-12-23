@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import type { Model } from "@/store";
+import { useStudio, type Model } from "@/store";
+import { FIELD, WHITE } from "./silhouette";
 import { BACKDROPS, type Backdrop as BackdropSpec } from "./palette";
 
 interface Props {
   backdrop: string;
-  /** the backlit silhouette: a plain white field and no floor, which is what makes it scannable */
+  /** the backlit silhouette: a plain light field and no floor, which is what makes it scannable */
   backlit: boolean;
   floor: boolean;
   model: Model;
@@ -86,7 +87,6 @@ function floorTexture(b: BackdropSpec) {
   return t;
 }
 
-const WHITE = new THREE.Color(0xffffff);
 const FLOOR_TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(25));
 
 /** puts the floor where it belongs for a camera; set by <Backdrop/> while there is a floor */
@@ -100,6 +100,7 @@ export let placeStudio: ((camera: THREE.Camera) => void) | null = null;
 export function Backdrop({ backdrop, backlit, floor, model, size, footprint }: Props) {
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
+  const display = useStudio((s) => s.display);
   const invalidate = useThree((s) => s.invalidate);
   const spec = BACKDROPS[backdrop] ?? BACKDROPS.graphite;
   const sky = useMemo(() => skyTexture(spec.sky), [spec]);
@@ -110,9 +111,9 @@ export function Backdrop({ backdrop, backlit, floor, model, size, footprint }: P
   );
   useEffect(() => () => [sky, floorMap, shadowMap].forEach((t) => t.dispose()), [sky, floorMap, shadowMap]);
   useEffect(() => {
-    scene.background = backlit ? WHITE : sky;
+    scene.background = backlit ? (display ? WHITE : FIELD) : sky; // on display, all the contrast there is
     invalidate();
-  }, [scene, backlit, sky, invalidate]);
+  }, [scene, backlit, display, sky, invalidate]);
 
   const group = useRef<THREE.Group>(null);
   const floorMesh = useRef<THREE.Mesh>(null);

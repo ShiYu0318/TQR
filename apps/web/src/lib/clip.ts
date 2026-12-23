@@ -170,6 +170,7 @@ export async function makeClip({ settings, onProgress, signal }: Job): Promise<C
   const { gifWriter, videoWriter } = await import("./clipWriters");
   const out = format === "gif" ? gifWriter(W, H) : await videoWriter(canvas, FPS.video);
   try {
+    signal.throwIfAborted(); // cancelled while the encoder was starting
     for (const f of frames) {
       await paint(f.pose);
       if (f.pose.still) await check(f.pose.stop);

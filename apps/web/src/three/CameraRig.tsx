@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
-import { useThree } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useCompact } from "@/lib/compact";
+import { slantZoom, type Box } from "@/lib/slantZoom";
 import { useStudio } from "@/store";
 
 interface Props {
@@ -11,12 +12,16 @@ interface Props {
   size: number;
   minPolar: number;
   maxPolar: number;
+  /** what has to stay clear of the control bar in slanted views, besides the model itself */
+  keep: readonly Box[];
 }
 
 /** height of the control bar over the bottom of the stage, in px: the model is centred in the space above it */
 const BAR_PX = 116;
 
 const D2R = THREE.MathUtils.degToRad;
+
+const EDGE = 0.97; // a little air around what has to stay clear
 
 /** unit vector from the target to a camera at this azimuth / elevation (azimuth 0 looks along +z) */
 export function viewDirection(azimuth: number, elevation: number, out = new THREE.Vector3()) {
@@ -28,7 +33,7 @@ export function viewDirection(azimuth: number, elevation: number, out = new THRE
  * Distance is a dolly zoom: the field of view narrows as the camera backs off, so the model keeps its size on screen
  * and only the perspective weakens (from several metres it is close to orthographic, like a telephoto shot).
  */
-export function CameraRig({ size, minPolar, maxPolar }: Props) {
+export function CameraRig({ size, minPolar, maxPolar, keep }: Props) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const invalidate = useThree((s) => s.invalidate);
   const narrow = useThree((s) => Math.min(1, s.size.width / Math.max(1, s.size.height))); // an upright screen: fit the width
@@ -41,10 +46,23 @@ export function CameraRig({ size, minPolar, maxPolar }: Props) {
   const setCamera = useStudio((s) => s.setCamera);
   const spinning = useStudio((s) => s.camera.spin !== null);
   const applied = useRef(-1);
+  const zoom = useRef(1);
+  const axes = useRef([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]);
+
+  useFrame(() => {
+    const [right, up, toward] = axes.current, half = (size * 0.72) / narrow;
+    camera.updateMatrixWorld();
+    camera.matrixWorld.extractBasis(right, up, toward);
+    const z = slantZoom(keep, up.toArray(), toward.toArray(), half * (1 - bar / height) * EDGE);
+    if (Math.abs(z - zoom.current) < 1e-4) return;
+    zoom.current = z;
+    camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan((half * z) / camera.position.length()));
+    camera.updateProjectionMatrix();
+  });
 
   useEffect(() => {
     const d = distanceCm * 10;
-    camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan((size * 0.72) / narrow / d));
+    camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan((size * 0.72 * zoom.current) / narrow / d));
     camera.near = Math.max(1, d - size * 2);
     camera.far = d + size * 2;
     camera.updateProjectionMatrix();
