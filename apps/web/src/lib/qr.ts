@@ -1,16 +1,35 @@
 import qrcode from "qrcode-generator";
+import TRI, { type Level } from "@tqr/tri-core";
 
 type TypeNumber = Parameters<typeof qrcode>[0];
-import type { Level } from "@tqr/tri-core";
 
 // One generator and one version rule, so the same text always gives the same matrix (and mask).
 
+// the generator keeps only the low byte of each character by default, which breaks everything outside Latin-1
+const utf8 = new TextEncoder();
+qrcode.stringToBytes = (text) => Array.from(utf8.encode(text));
+
+/** how much of a QR code the text takes: its length in UTF-8 bytes */
+export const byteLength = (text: string) => utf8.encode(text).length;
+
+const capacities = new Map<string, number>();
+/** how many bytes a QR version holds at this level */
+export function byteCapacity(version: number, level: Level): number {
+  const key = version + level;
+  let bytes = capacities.get(key);
+  if (bytes === undefined) {
+    const { total, nec } = TRI.structure(version, level);
+    const bits = 8 * (total - nec.reduce((a, b) => a + b, 0)) - 4 - (version < 10 ? 8 : 16); // mode and length header
+    capacities.set(key, (bytes = bits >> 3));
+  }
+  return bytes;
+}
+
 /** smallest QR version that holds the text at this level (throws when it does not fit version 40) */
 export function qrVersion(text: string, level: Level): number {
-  const q = qrcode(0, level);
-  q.addData(text, "Byte");
-  q.make();
-  return (q.getModuleCount() - 17) / 4;
+  const bytes = byteLength(text);
+  for (let v = 1; v <= 40; v++) if (bytes <= byteCapacity(v, level)) return v;
+  throw new Error("too long for a QR code");
 }
 
 /**
