@@ -16,6 +16,10 @@
       "types": "./index.d.ts",
       "default": "./index.js"
     },
+    "./tile": {
+      "types": "./tile.d.ts",
+      "default": "./tile.js"
+    },
     "./vite": {
       "types": "./vite.d.ts",
       "default": "./vite.js"
