@@ -78,6 +78,8 @@ class View:
         self.keep_light = np.rot90(self.keep_light, k)
         for a in ("func", "cw", "fclass", "benign", "accepted"):
             setattr(self, a, np.rot90(getattr(self, a), k))
+        if self.S is not None:                       # the certificate reads the maps from S; S itself may be shared
+            self.S = {**self.S, "func": self.func, "cw": self.cw}
         return self
 
     def state(self, dark):
