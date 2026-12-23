@@ -1,18 +1,17 @@
-// Printable meshes: fine voxel mask → greedy
-// box decomposition → exact union with manifold (WebAssembly, loaded on first use) → vertices welded at float32.
+// Printable meshes: fine voxel mask → greedy box decomposition → closed surface of the boxes (surface.ts). manifold
+// (WebAssembly, loaded on first use) fills the flat faces and counts the solids in the finished mesh.
 import type { Result } from "@tqr/tri-core";
+import { boxSurface, type Boxes, type Triangulate } from "./surface";
 
 type Box = [number, number, number, number, number, number];
 
 export interface Mesh {
   verts: Float32Array;
   tris: Uint32Array;
-  /** every edge has exactly two faces */
+  /** every edge has exactly two faces, running in opposite directions */
   closed: boolean;
-  /** connected solids */
+  /** separate solids: boxes sharing a face are joined, boxes sharing only an edge or corner are not */
   pieces: number;
-  /** how far each box was grown so touching boxes fuse (mm) */
-  overlap: number;
 }
 
 export interface Part {
@@ -68,33 +67,24 @@ export function addStruts(F: Uint8Array, N: number, r: Result, k: number) {
   }
 }
 
-/** merge vertices at their float32 positions (what an STL stores), drop collapsed triangles, check every edge has two faces */
-export function weldMesh(vp: ArrayLike<number>, np: number, triVerts: ArrayLike<number>) {
-  const map = new Map<string, number>(), verts: number[] = [], remap = new Uint32Array(vp.length / np);
-  for (let i = 0, j = 0; i < vp.length; i += np, j++) {
-    const x = Math.fround(vp[i]), y = Math.fround(vp[i + 1]), z = Math.fround(vp[i + 2]), key = x + "," + y + "," + z;
-    let id = map.get(key);
-    if (id === undefined) {
-      id = verts.length / 3;
-      map.set(key, id);
-      verts.push(x, y, z);
-    }
-    remap[j] = id;
+/** closed as an STL reader sees it: vertices merged at their float32 positions, then every edge has two opposite faces */
+export function isClosed(verts: ArrayLike<number>, tris: ArrayLike<number>): boolean {
+  const map = new Map<string, number>(), id = new Uint32Array(verts.length / 3);
+  for (let i = 0; i < id.length; i++) {
+    const key = Math.fround(verts[3 * i]) + "," + Math.fround(verts[3 * i + 1]) + "," + Math.fround(verts[3 * i + 2]);
+    let j = map.get(key);
+    if (j === undefined) map.set(key, (j = map.size));
+    id[i] = j;
   }
-  const tris: number[] = [];
-  for (let i = 0; i < triVerts.length; i += 3) {
-    const a = remap[triVerts[i]], b = remap[triVerts[i + 1]], c = remap[triVerts[i + 2]];
-    if (a !== b && b !== c && a !== c) tris.push(a, b, c);
-  }
-  const edges = new Map<number, number>();
+  const edges = new Set<number>(), M = map.size;
   for (let i = 0; i < tris.length; i += 3)
     for (let s = 0; s < 3; s++) {
-      const a = tris[i + s], b = tris[i + ((s + 1) % 3)], key = a < b ? a * 4294967296 + b : b * 4294967296 + a;
-      edges.set(key, (edges.get(key) ?? 0) + 1);
+      const a = id[tris[i + s]], b = id[tris[i + ((s + 1) % 3)]], key = a * M + b;
+      if (a === b || edges.has(key)) return false;
+      edges.add(key);
     }
-  let open = 0;
-  edges.forEach((v) => v !== 2 && open++);
-  return { verts: Float32Array.from(verts), tris: Uint32Array.from(tris), closed: open === 0 };
+  for (const key of edges) if (!edges.has((key % M) * M + Math.floor(key / M))) return false;
+  return edges.size > 0;
 }
 
 // ---- manifold (WebAssembly), loaded on first use
@@ -103,45 +93,38 @@ let wasmUrl: string | undefined;
 export function setManifoldWasm(url: string) {
   wasmUrl = url;
 }
-let lib: Promise<{ Manifold: ManifoldStatic }> | null = null;
 interface ManifoldObject {
-  translate(v: [number, number, number]): ManifoldObject;
-  getMesh(): { vertProperties: Float32Array; numProp: number; triVerts: Uint32Array };
   decompose(): ManifoldObject[];
+  volume(): number;
   delete(): void;
 }
-interface ManifoldStatic {
-  cube(size: [number, number, number]): ManifoldObject;
-  union(parts: ManifoldObject[]): ManifoldObject;
+interface ManifoldLib {
+  Manifold: new (mesh: object) => ManifoldObject;
+  Mesh: new (options: { numProp: number; vertProperties: Float32Array; triVerts: Uint32Array }) => object;
+  triangulate: Triangulate;
 }
-export function manifoldLib() {
+let lib: Promise<ManifoldLib> | null = null;
+function manifoldLib() {
   lib ??= import("manifold-3d").then(async ({ default: Module }) => {
     const wasm = await Module(wasmUrl ? { locateFile: () => wasmUrl! } : undefined);
     wasm.setup();
-    return wasm as unknown as { Manifold: ManifoldStatic };
+    return wasm as unknown as ManifoldLib;
   });
   return lib;
 }
 
-/**
- * Exact union of boxes (grid units × scale mm). Exactly touching boxes do not fuse, so each is grown by a hair; if the
- * result still has open edges (hairline slits below float32 resolution) the growth is increased.
- */
-export async function unionBoxes(boxes: Box[], scale: number): Promise<Mesh> {
-  const { Manifold } = await manifoldLib();
-  let out: Mesh | null = null;
-  for (const e of [2e-3, 5e-3, 1e-2]) {
-    const parts = boxes.map((b) =>
-      Manifold.cube([(b[3] - b[0]) * scale + 2 * e, (b[4] - b[1]) * scale + 2 * e, (b[5] - b[2]) * scale + 2 * e]).translate([b[0] * scale - e, b[1] * scale - e, b[2] * scale - e]),
-    );
-    const u = Manifold.union(parts), mesh = u.getMesh(), pieces = u.decompose();
-    out = { ...weldMesh(mesh.vertProperties, mesh.numProp, mesh.triVerts), pieces: pieces.length, overlap: e };
-    parts.forEach((m) => m.delete());
-    pieces.forEach((m) => m.delete());
-    u.delete();
-    if (out.closed) break;
+/** the boxes (grid units × scale mm) as one closed mesh */
+export async function buildMesh(boxes: Boxes, scale: number): Promise<Mesh> {
+  const { Manifold, Mesh, triangulate } = await manifoldLib();
+  const { verts, tris } = boxSurface(boxes, scale, triangulate), closed = isClosed(verts, tris);
+  let pieces = 0;
+  if (closed) {
+    const solid = new Manifold(new Mesh({ numProp: 3, vertProperties: verts, triVerts: tris })), parts = solid.decompose();
+    // the wall of an enclosed cavity comes out as a part of negative volume
+    pieces = parts.filter((p) => p.volume() > 0).length;
+    for (const p of [solid, ...parts]) p.delete();
   }
-  return out!;
+  return { verts, tris, closed, pieces };
 }
 
 /**

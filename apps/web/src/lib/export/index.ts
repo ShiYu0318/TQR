@@ -7,7 +7,7 @@ import { captureView } from "@/three/Scanner";
 import { TILE } from "@/lib/tile";
 import { t } from "@/i18n";
 import { objText, saveBlob, stlBinary, threeMF } from "./formats";
-import { sculptureParts, setManifoldWasm, tileParts, unionBoxes, type Part } from "./mesh";
+import { buildMesh, sculptureParts, setManifoldWasm, tileParts, type Part } from "./mesh";
 import { silhouetteImage, silhouettePng, silhouetteSvg } from "./twoD";
 
 setManifoldWasm(wasmUrl);
@@ -87,7 +87,7 @@ export async function download(o: ExportOptions): Promise<string> {
     return t("已下載 {f}。", { f: name });
   }
   const parts = modelParts(), meshes = [];
-  for (const p of parts) meshes.push({ name: p.name, color: p.color, mesh: await unionBoxes(p.boxes, p.scale) });
+  for (const p of parts) meshes.push({ name: p.name, color: p.color, mesh: await buildMesh(p.boxes.flat(), p.scale) });
   let blob: Blob, name: string, tris: number, pieces: string | number, closed: boolean;
   if (o.format === "3mf") {
     blob = threeMF(meshes);
@@ -97,7 +97,7 @@ export async function download(o: ExportOptions): Promise<string> {
     closed = meshes.every((m) => m.mesh.closed);
   } else {
     // one solid: the parts fused together
-    const whole = parts.length > 1 ? await unionBoxes(parts.flatMap((p) => p.boxes), parts[0].scale) : meshes[0].mesh;
+    const whole = parts.length > 1 ? await buildMesh(parts.flatMap((p) => p.boxes.flat()), parts[0].scale) : meshes[0].mesh;
     blob = o.format === "stl" ? stlBinary(whole) : objText([{ name: "tqr", mesh: whole }]);
     name = `${base}.${o.format}`;
     tris = whole.tris.length / 3;
