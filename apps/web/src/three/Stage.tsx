@@ -5,7 +5,7 @@ import { useStudio } from "@/store";
 import { placeholder } from "@/lib/solve";
 import { Backdrop } from "./Backdrop";
 import { CameraRig } from "./CameraRig";
-import { standFor } from "@/lib/extras";
+import { casingWall, standFor } from "@/lib/extras";
 import { Extras } from "./Extras";
 import { Sculpture } from "./Sculpture";
 import { Tile, tileFootprint } from "./Tile";
@@ -62,11 +62,12 @@ export function Stage() {
   const shown = useMemo(() => result ?? placeholder(), [result]);
   const print = useStudio((s) => s.print);
   const stand = useMemo(() => standFor(result, strut / 100, moduleMm, print), [result, strut, moduleMm, print]);
+  const casing = casingWall(result, print);
   const footprint = tileFootprint(tileModel, tileMm);
   const tile = model === "tile";
-  // framed around the sculpture's centre, with room for a stand
+  // framed around the sculpture's centre, with room for a stand or a casing
   const side = shown.n * moduleMm, reach = stand ? Math.max(...stand.lo.map((x) => -x * stand.scale), stand.hi[0] * stand.scale - side) : 0;
-  const size = tile ? footprint[0] : Math.max(side * 1.25, stand ? (side + 2 * reach) * 1.2 : 0);
+  const size = tile ? footprint[0] : Math.max((side + 2 * casing) * 1.25, stand ? (side + 2 * reach) * 1.2 : 0);
   return (
     <Canvas
       className="block h-full w-full touch-none"
@@ -86,7 +87,7 @@ export function Stage() {
       ) : (
         <>
           <Sculpture result={shown} moduleMm={moduleMm} strutWidth={strut / 100} look={look.look} colors={look.colors} shape={shape} />
-          <Extras stand={stand} side={side} backlit={look.look === "sil"} />
+          <Extras stand={stand} casingMm={casing} side={side} backlit={look.look === "sil"} />
         </>
       )}
       {/* the tile is never seen from under the table */}

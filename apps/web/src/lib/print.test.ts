@@ -63,6 +63,11 @@ describe("printability", () => {
     expect(failed(shape, PROCESSES.fdm04, 4.7, [174, 174, 6])).toEqual(["skin"]);
     expect(failed(shape, PROCESSES.sla, 5, [100, 100, 6])).toEqual(["colour"]);
   });
+  it("a clear casing needs a thick enough wall and always a second material", () => {
+    const shape = sculptureShape({ ...r, E: [] }, 0.2), size = [93, 93, 93];
+    expect(failed(shape, PROCESSES.sla, 3, size, 3).filter((x) => x !== "edges")).toEqual(["clear"]);
+    expect(failed(shape, PROCESSES.powder, 3, size, 0.5).filter((x) => x !== "edges")).toEqual(["casing", "clear"]);
+  });
   it("a part may lie on any face to fit", () => {
     expect(fits([240, 100, 100], [220, 220, 250])).toBe(true);
     expect(fits([240, 230, 10], [220, 220, 250])).toBe(false);

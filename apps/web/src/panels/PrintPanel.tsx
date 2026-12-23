@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useStudio } from "@/store";
-import { bodiesOf, standFor } from "@/lib/extras";
+import { bodiesOf, canCase, casingWall, standFor } from "@/lib/extras";
 import { QUIET, standSize } from "@/lib/export/stand";
 import { Field, Label, Labelled, Note, Panel, inputClass } from "@/components/Panel";
 import { Term } from "@/components/Info";
-import { PANEL_MM, PROCESSES, PROCESS_IDS, printChecks, sculptureShape, smallestModule, tileShape, type ProcessId } from "@/lib/print";
+import { CASING_MM, PANEL_MM, PROCESSES, PROCESS_IDS, printChecks, sculptureShape, smallestModule, tileShape, type ProcessId } from "@/lib/print";
 import { TILE } from "@/lib/tile";
 import { t, useT } from "@/i18n";
 import { say } from "@/i18n/message";
@@ -25,9 +25,9 @@ export function PrintPanel() {
   const process = PROCESSES[print.process];
   const shape = useMemo(() => (model === "tile" ? tileShape(TILE.vox) : result && sculptureShape(result, strut / 100)), [model, result, strut]);
   const stand = useMemo(() => (model === "sil" ? standFor(result, strut / 100, moduleMm, print) : null), [model, result, strut, moduleMm, print]);
-  const side = result ? result.n * moduleMm : 0, onePiece = !!result && bodiesOf(result) === 1;
-  const size = model === "tile" ? TILE.dims.map((d) => (d * TILE.vox * moduleMm) / 5) : result ? (stand ? standSize(stand, side) : [side, side, side]) : null;
-  const checks = shape && size && printChecks(shape, process, moduleMm, size);
+  const side = result ? result.n * moduleMm : 0, onePiece = !!result && bodiesOf(result) === 1, casing = model === "sil" ? casingWall(result, print) : 0, block = side + 2 * casing;
+  const size = model === "tile" ? TILE.dims.map((d) => (d * TILE.vox * moduleMm) / 5) : result ? (stand ? standSize(stand, side) : [block, block, block]) : null;
+  const checks = shape && size && printChecks(shape, process, moduleMm, size, casing);
   const smallest = shape && smallestModule(shape, process);
   return (
     <Panel id="print" title="列印" side="right">
@@ -85,29 +85,29 @@ export function PrintPanel() {
       )}
       {model === "sil" && result && (
         <div className="flex flex-col gap-1.5 border-t border-rule pt-2.5">
-          <Labelled
-            topic="加上底座"
-            info={
-              <>
-                <p>{t("底座是一個中空的框，用幾根細柱從下面托住模型。柱子只立在三個方向本來就是深色的地方，所以不會蓋掉任何一格；只有幾條約半格寬的線會穿過 QR 外圍的留白。")}</p>
-                <p>{t("框上的字標出站的位置：F 前方、S 側面、T 從正上方往下看。中間的開口要讓光從底下透上來，所以請放在燈箱或發光的桌面上。")}</p>
-                <p>{t("STL 和 OBJ 會把底座和模型連成一體，一次印完。3MF 裡底座是獨立的零件，可以換顏色，也可以分開印再黏上。")}</p>
-              </>
-            }
-          >
-            <label className="flex cursor-pointer items-start gap-2 text-[12.5px] leading-snug pointer-coarse:min-h-10 pointer-coarse:items-center">
-              <input type="checkbox" id="stand" className="accent-accent" disabled={!onePiece} checked={print.stand && onePiece} onChange={(e) => setPrint({ stand: e.target.checked })} />
-              {t("加上底座")}
-            </label>
-          </Labelled>
-          {!onePiece && <Note>{t("模型不是一件，底座托不住散開的格體。")}</Note>}
+          {!canCase(result) && (
+            <Labelled
+              topic="加上底座"
+              info={
+                <>
+                  <p>{t("底座是一個中空的框，用幾根細柱從下面托住模型。柱子只立在三個方向本來就是深色的地方，所以不會蓋掉任何一格；只有幾條約半格寬的線會穿過 QR 外圍的留白。")}</p>
+                  <p>{t("框上的字標出站的位置：F 前方、S 側面、T 從正上方往下看。中間的開口要讓光從底下透上來，所以請放在燈箱或發光的桌面上。")}</p>
+                  <p>{t("STL 和 OBJ 會把底座和模型連成一體，一次印完。3MF 裡底座是獨立的零件，可以換顏色，也可以分開印再黏上。")}</p>
+                </>
+              }
+            >
+              <Check id="stand" disabled={!onePiece} checked={print.stand && onePiece} onChange={(stand) => setPrint({ stand })}>
+                {t("加上底座")}
+              </Check>
+            </Labelled>
+          )}
+          {!onePiece && !canCase(result) && <Note>{t("模型不是一件，底座托不住散開的格體。")}</Note>}
           {onePiece && print.stand && !stand && <Note tone="warn">{t("這個模型底下找不到三個能立柱子又不擋住 QR 的位置，沒有加上底座。")}</Note>}
           {stand && (
             <>
-              <label className="flex cursor-pointer items-start gap-2 text-[12.5px] leading-snug pointer-coarse:min-h-10 pointer-coarse:items-center">
-                <input type="checkbox" id="slot" className="accent-accent" checked={print.slot} onChange={(e) => setPrint({ slot: e.target.checked })} />
+              <Check id="slot" checked={print.slot} onChange={(slot) => setPrint({ slot })}>
                 {t("後方加一道插背光板的溝槽")}
-              </label>
+              </Check>
               {print.slot && (
                 <>
                   <NumberField id="panelMm" label="背光板厚度" value={print.panelMm} range={PANEL_MM} step={0.5} onChange={(panelMm) => setPrint({ panelMm })} />
@@ -117,6 +117,30 @@ export function PrintPanel() {
                       h: ((((stand.panel![5] - stand.panel![2]) * stand.scale) / 10)).toFixed(1),
                     })}
                   </Note>
+                </>
+              )}
+            </>
+          )}
+          {canCase(result) && (
+            <>
+              <Labelled
+                topic="包進透明外殼"
+                info={
+                  <>
+                    <p>{t("散開的格體自己站不住。這會在 3MF 裡加上第二個零件：一整塊透明材料，裡面挖出每個格體的形狀，兩個零件互不重疊。")}</p>
+                    <p>{t("需要能在同一件裡印透明和深色材料的機器，例如多材料的樹脂噴印。STL 和 OBJ 分不開零件，只會有格體。")}</p>
+                    <p>{t("沒有模擬折射：光穿過外殼會偏折，邊角也可能變暗，斜著看時影像會移位。請先印小塊試試。")}</p>
+                  </>
+                }
+              >
+                <Check id="casing" checked={print.casing} onChange={(casing) => setPrint({ casing })}>
+                  {t("包進透明外殼")}
+                </Check>
+              </Labelled>
+              {casing > 0 && (
+                <>
+                  <NumberField id="casingMm" label="外殼壁厚" value={print.casingMm} range={CASING_MM} step={0.5} onChange={(casingMm) => setPrint({ casingMm })} />
+                  <Note tone="warn">{t("只在 3MF 檔裡，需要透明加深色的多材料機器。畫面上的讀碼沒有算進外殼的折射。")}</Note>
                 </>
               )}
             </>
@@ -152,5 +176,14 @@ function NumberField(props: { id: string; label: string; value: number; range: r
         <span className="text-[12.5px] text-muted">mm</span>
       </div>
     </Field>
+  );
+}
+
+function Check(props: { id: string; checked: boolean; disabled?: boolean; onChange(v: boolean): void; children: ReactNode }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2 text-[12.5px] leading-snug pointer-coarse:min-h-10">
+      <input type="checkbox" id={props.id} className="accent-accent" disabled={props.disabled} checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
+      {props.children}
+    </label>
   );
 }

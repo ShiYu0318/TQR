@@ -21,8 +21,14 @@ export function standFor(r: Result | null, strutShare: number, moduleMm: number,
   return planStand(r, gridOf(strutShare, moduleMm).k, moduleMm, { slot: p.slot, panelMm: p.panelMm, views: r.kinds.map((k) => k === "qr") });
 }
 
+/** a clear casing is for loose cubes: struts already hold everything else together */
+export const canCase = (r: Result) => !r.E.length && bodiesOf(r) > 1;
+
+/** wall of the clear casing in mm, or 0 without one */
+export const casingWall = (r: Result | null, p: PrintSettings) => (r && p.casing && canCase(r) ? p.casingMm : 0);
+
 /** the added parts of the model on screen */
 export function currentExtras() {
   const { result, design, moduleMm, print } = useStudio.getState();
-  return { stand: standFor(result, design.strut / 100, moduleMm.sil, print) };
+  return { stand: standFor(result, design.strut / 100, moduleMm.sil, print), casingMm: casingWall(result, print) };
 }

@@ -11,7 +11,7 @@ describe("share tokens", () => {
     st.setDesign({ centerLogo: { ...st.design.centerLogo, kind: "image", views: [1], image: { size: 3, bits: [1, 0, 1, 0, 1, 0, 1, 0, 1] } } });
     st.setLook({ look: "pieces", shape: "rounded", backdrop: "paper", floor: false, colors: { ...st.look.colors, palette: "neon", fill: "gradient", gradDir: "diag", model: "#123456" } });
     st.setModuleMm("sil", 4.5);
-    st.setPrint({ process: "sla", stand: true, slot: true, panelMm: 8 });
+    st.setPrint({ process: "sla", stand: true, slot: true, panelMm: 8, casing: true, casingMm: 4.5 });
     const before = getState(), tok = encodeState(before);
     expect(tok.startsWith("s1.")).toBe(true);
     expect(tok).toMatch(/^s1\.[A-Za-z0-9_-]+$/);
@@ -48,7 +48,7 @@ describe("share tokens", () => {
       v: 1, model: ["tile"], mode: {}, ec: 1, ver: "2.5", method: null, relaxed: "yes", budget: "80", strut: NaN, look: 3, bg: "constructor",
       theme: "toString", shape: [], mod: "x", colors: { model: ["#123456"], pal: "constructor", grad: "valueOf" }, floor: "no", view: { az: "0", el: null, cm: {} },
       content: [{ t: "constructor", f: {} }, null, 7],
-      print: { proc: "constructor", stand: 1, slot: "yes", panel: "9" },
+      print: { proc: "constructor", stand: 1, slot: "yes", panel: "9", casing: null, wall: 99 },
       logo: { k: {}, txt: { a: 1 }, badge: "true", lb: "9" },
       clogo: { kind: "image", text: 5, font: "constructor", size: 9.5, margin: "1", dx: [], views: "012", img: { s: 32, b: "101" } },
     };

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useThree } from "@react-three/fiber";
+import { CASING_COLOUR } from "@/lib/export/casing";
 import { STAND_COLOUR, type StandPlan } from "@/lib/export/stand";
 import { SILHOUETTE } from "./Sculpture";
 
@@ -55,13 +56,23 @@ function Ghost({ box, scale, half, colour, opacity }: { box: number[]; scale: nu
   );
 }
 
+interface Props {
+  stand: StandPlan | null;
+  /** wall of the clear casing in mm, 0 for none */
+  casingMm: number;
+  /** side of the sculpture in mm */
+  side: number;
+  backlit: boolean;
+}
+
 /** The parts added for printing. In the backlit look the light panel is left out: there everything behind is light. */
-export function Extras({ stand, side, backlit }: { stand: StandPlan | null; side: number; backlit: boolean }) {
-  if (!stand) return null;
+export function Extras({ stand, casingMm, side, backlit }: Props) {
+  const block = useMemo(() => [-casingMm, -casingMm, -casingMm, side + casingMm, side + casingMm, side + casingMm], [casingMm, side]);
   return (
     <>
-      <Stand plan={stand} half={side / 2} black={backlit} />
-      {stand.panel && !backlit && <Ghost box={stand.panel} scale={stand.scale} half={side / 2} colour="#fff6d6" opacity={0.3} />}
+      {stand && <Stand plan={stand} half={side / 2} black={backlit} />}
+      {stand?.panel && !backlit && <Ghost box={stand.panel} scale={stand.scale} half={side / 2} colour="#fff6d6" opacity={0.3} />}
+      {casingMm > 0 && <Ghost box={block} scale={1} half={side / 2} colour={backlit ? "#5b7f99" : CASING_COLOUR} opacity={0.08} />}
     </>
   );
 }

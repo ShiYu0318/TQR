@@ -36,10 +36,15 @@ export interface PrintSettings {
   stand: boolean;
   slot: boolean;
   panelMm: number;
+  /** a clear block around loose cubes, with this much wall (mm) on every side */
+  casing: boolean;
+  casingMm: number;
 }
-export const DEFAULT_PRINT: PrintSettings = { process: "fdm04", stand: false, slot: false, panelMm: 5 };
+export const DEFAULT_PRINT: PrintSettings = { process: "fdm04", stand: false, slot: false, panelMm: 5, casing: false, casingMm: 3 };
 /** thickness of a light panel, in mm */
 export const PANEL_MM = [1, 15] as const;
+/** wall of the clear block, in mm */
+export const CASING_MM = [1, 20] as const;
 
 /** what the checks need to know about a model, whatever its size */
 export interface Shape {
@@ -103,8 +108,8 @@ export interface Check {
   text: Message;
 }
 
-/** every check of the model at `moduleMm`; `size` is all of it in mm, with a stand or casing if it has one */
-export function printChecks(shape: Shape, p: Process, moduleMm: number, size: number[]): Check[] {
+/** every check of the model at `moduleMm`; `size` is all of it in mm, with a stand or casing if it has one; `casingMm`: its wall */
+export function printChecks(shape: Shape, p: Process, moduleMm: number, size: number[], casingMm = 0): Check[] {
   const out: Check[] = [], add = (id: string, ok: boolean, text: Message) => out.push({ id, ok, text });
   const thin = shape.thin * moduleMm, gap = shape.gap * moduleMm;
   if (shape.kind === "tile") {
@@ -118,6 +123,10 @@ export function printChecks(shape: Shape, p: Process, moduleMm: number, size: nu
   add("gap", gap >= p.gap - EPS, msg("最窄的空隙 {x} mm，至少要 {min} mm", { x: mm(gap), min: p.gap }));
   if (shape.kind === "sil")
     add("edges", !shape.edges, shape.edges ? msg("有 {count} 處格體只碰到稜邊：那裡不相連也沒有空隙，可能黏住也可能裂開，強度別算進去", { count: shape.edges }) : msg("沒有只碰到稜邊的格體"));
+  if (casingMm) {
+    add("casing", casingMm >= p.strut - EPS, msg("透明外殼壁厚 {x} mm，至少要 {min} mm", { x: mm(casingMm), min: p.strut }));
+    add("clear", false, p.twoColour ? msg("需要能同時印透明和深色材料的機器；FDM 的透明線材印出來通常偏霧") : msg("這種製程通常一次只印一種材料，透明外殼需要多材料的機型"));
+  }
   add("size", fits(size, p.build), msg("總尺寸 {s} mm，成型範圍 {b} mm", { s: size.map((x) => Math.round(x * 10) / 10).join(" × "), b: p.build.join(" × ") }));
   return out;
 }
