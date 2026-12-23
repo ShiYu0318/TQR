@@ -5,6 +5,7 @@
 // zxing-cpp's binarizer trips on them. Shrinking the frame and blurring it a little first (as a phone camera's
 // optics would) makes those details vanish while the modules stay; a few scale × blur tries cover near and far views.
 import * as Comlink from "comlink";
+import type { Read } from "@/lib/checkPiece";
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
 import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
 
@@ -75,6 +76,20 @@ const api = {
       if (hit) return hit.text;
     }
     return null;
+  },
+  /**
+   * every QR code in a camera frame or photo of a printed piece, seen from the back or light on dark included. `tries`
+   * are [longest side in px, blur radius] pairs; the first one that reads anything ends the search. A blurred try also
+   * enlarges a small picture, or the blur would swallow its modules.
+   */
+  async read(image: ImageData, tries: [number, number][]): Promise<Read[]> {
+    const long = Math.max(image.width, image.height);
+    for (const [side, r] of tries) {
+      const scale = Math.min(r ? 4 : 1, side / long), frame = scale === 1 && !r ? image : toImageData(blur(grey(image, scale), r));
+      const found = (await readBarcodes(frame, { formats: ["QRCode"], tryHarder: true, tryInvert: true, tryRotate: true, maxNumberOfSymbols: 8 })).filter((x) => x.isValid);
+      if (found.length) return found.map((x) => ({ text: x.text, mirrored: x.isMirrored, inverted: x.isInverted }));
+    }
+    return [];
   },
 };
 
