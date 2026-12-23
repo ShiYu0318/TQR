@@ -6,6 +6,7 @@ import type { Values } from "@/lib/content";
 import type { SideLogo } from "@/lib/sideLogo";
 import type { CenterLogo } from "@/lib/centerLogo";
 import { defaultLang, setLanguage } from "@/i18n";
+import type { Message } from "@/i18n/message";
 
 export type { Lang } from "@/i18n";
 import type { Lang } from "@/i18n";
@@ -91,7 +92,8 @@ interface State {
   moduleMm: Record<Model, number>;
   viewRequest: ViewRequest;
   busy: boolean;
-  message: string;
+  /** what the last generation has to say, if anything */
+  message: Message | null;
   scan: Scan;
   /** links that have lit since the last reset, per model */
   found: Record<Model, string[]>;
@@ -107,7 +109,7 @@ interface State {
   setModuleMm(model: Model, mm: number): void;
   setResult(result: Result | null, links?: string[], design?: Design | null): void;
   requestView(azimuth: number, elevation: number, distanceCm?: number): void;
-  setBusy(busy: boolean, message?: string): void;
+  setBusy(busy: boolean, message?: Message | null): void;
   setScan(scan: Scan): void;
   markFound(model: Model, key: string): void;
   resetFound(model: Model): void;
@@ -142,7 +144,7 @@ export const useStudio = create<State>()(
       moduleMm: { sil: 3, tile: 5 },
       viewRequest: { azimuth: 0, elevation: 0, distanceCm: 600, id: 0 },
       busy: false,
-      message: "",
+      message: null,
       scan: { ready: false, text: null, key: null, reason: "" },
       found: { sil: [], tile: [] },
 
@@ -166,7 +168,7 @@ export const useStudio = create<State>()(
       setResult: (result, links = [], design = null) => set({ result, links, generatedWith: design }),
       requestView: (azimuth, elevation, distanceCm) =>
         set((s) => ({ viewRequest: { azimuth, elevation, distanceCm, id: s.viewRequest.id + 1 } })),
-      setBusy: (busy, message = "") => set({ busy, message }),
+      setBusy: (busy, message = null) => set({ busy, message }),
       setScan: (scan) => set({ scan }),
       markFound: (model, key) =>
         set((s) => (s.found[model].includes(key) ? s : { found: { ...s.found, [model]: [...s.found[model], key] } })),

@@ -4,7 +4,7 @@ import { qrMatrix, qrVersion } from "./qr";
 import { encodeContent } from "./content";
 import { imageToSide, sideLogoImage } from "./sideLogo";
 import { centerLogoOverlay, logoErrorMessage } from "./centerLogo";
-import { t } from "@/i18n";
+import { msg, UserError, type Message } from "@/i18n/message";
 
 export interface Prepared {
   spec: Spec;
@@ -19,19 +19,19 @@ export function payload(design: Design, i: number): string {
 
 /**
  * Build the solver spec from the design (on the main thread: logos are drawn with a canvas).
- * Throws with a user-facing message on bad input.
+ * Throws a UserError on bad input.
  */
 export function prepare(design: Design): Prepared {
   const views = design.mode === "3qr" ? 3 : 2;
   const links = Array.from({ length: views }, (_, i) => payload(design, i));
-  if (links.some((l) => !l)) throw new Error(t("請先填好每個方向的內容。"));
+  if (links.some((l) => !l)) throw new UserError(msg("請先填好每個方向的內容。"));
   let version: number;
   try {
     version = Math.max(...links.map((l) => qrVersion(l, design.level)));
   } catch {
-    throw new Error(t("有連結太長，超過 QR 最高版本的容量。請改用短網址。"));
+    throw new UserError(msg("有連結太長，超過 QR 最高版本的容量。請改用短網址。"));
   }
-  if (design.version && design.version < version) throw new Error(t("內容需要至少版本 {v}，請選更大的版本或改用自動。", { v: version }));
+  if (design.version && design.version < version) throw new UserError(msg("內容需要至少版本 {v}，請選更大的版本或改用自動。", { v: version }));
   if (design.version) version = design.version;
   const spec: Spec = {
     qr: links.map((l) => qrMatrix(l, version, design.level)),
@@ -51,8 +51,8 @@ export function prepare(design: Design): Prepared {
 }
 
 /** the solver's error as a sentence */
-export function solverError(msg: string): string {
-  return logoErrorMessage(msg) ?? t("生成失敗：{e}", { e: msg.split("\n")[0] });
+export function solverError(error: string): Message {
+  return logoErrorMessage(error) ?? msg("生成失敗：{e}", { e: error.split("\n")[0] });
 }
 
 /** prepare and solve on this thread (tests and the worker-less fallback) */
@@ -61,7 +61,7 @@ export function solve(design: Design): { result: Result; links: string[] } {
   try {
     return { result: TRI.generate(spec), links };
   } catch (e) {
-    throw new Error(solverError((e as Error).message));
+    throw new UserError(solverError((e as Error).message));
   }
 }
 

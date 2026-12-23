@@ -2,6 +2,7 @@ import type { Result } from "@tqr/tri-core";
 import { useStudio } from "@/store";
 import { farDistanceCm } from "@/three/geometry";
 import { ISO_ELEVATION } from "@/three/live";
+import { UserError, msg } from "@/i18n/message";
 import { prepare, solverError } from "./solve";
 import { solverWorker } from "./solverClient";
 import { takePendingView } from "./share";
@@ -16,7 +17,7 @@ export async function generate({ iso = false } = {}) {
   try {
     prepared = prepare(design);
   } catch (e) {
-    return setBusy(false, (e as Error).message);
+    return setBusy(false, e instanceof UserError ? e.text : msg("生成失敗：{e}", { e: String((e as Error)?.message ?? e) }));
   }
   setBusy(true);
   const out = await solverWorker().generate(prepared.spec);
