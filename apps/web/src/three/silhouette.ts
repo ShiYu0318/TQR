@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { SILHOUETTE } from "./Sculpture";
 
-const WHITE = new THREE.Color(0xffffff);
+export const WHITE = new THREE.Color(0xffffff);
+/** behind the silhouette on the stage: easier on the eyes than white in a dark page, and still light enough to scan */
+export const FIELD = new THREE.Color("#c3cdd9");
 
 /**
  * Turn the scene into what a scanner sees until the returned function is called: clear parts gone (what they do to the
