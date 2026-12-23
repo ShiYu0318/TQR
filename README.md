@@ -26,19 +26,23 @@ flat tile version carries five codes, one from straight above and one from each 
 - **Egg-crate tile.** Each QR module is an open cell. Its four walls and its floor are coloured separately, so a viewer
   standing north sees one code, a viewer standing east sees another, and so on.
 
-[TQR Studio](https://blog.4yu.dev/TQR/) is the browser app for designing these: type the links, turn the model in 3D, see which link decodes from
-the current angle and export files for printing.
+[TQR Studio](https://blog.4yu.dev/TQR/) is the browser app for designing both: type the links, turn the model in 3D,
+see which link decodes from the current angle and export files for printing. It also checks a design against typical
+printing limits, adds a stand, prints a card that says where to stand, and reads a finished piece with the camera.
+Everything runs in the browser.
+
+Reading angles and distances in this project come from simulation; no printed piece has been measured yet.
 
 ## Layout
 
 ```text
 src/tqr/             Python library: QR structure, silhouette solver, egg-crate tile, mesh export
-src/js/              the silhouette solver in JavaScript, used by the web app
+src/js/              the silhouette solver and the tile generator in JavaScript, used by the web app
 apps/web/            TQR Studio (Vite, React, TypeScript, react-three-fiber)
-packages/tri-core/   typed ES-module access to the JavaScript solver
+packages/tri-core/   typed ES-module access to both
 scripts/             command-line tools: make_sculpture, make_tile, stl_check, make_brand
 experiments/         experiment scripts with their data, logs and figures
-tests/               Python tests, the JS and Python parity check and its fixtures
+tests/               Python tests, the JS and Python parity checks and their fixtures
 models/              printable STL files
 assets/brand/        logo, wordmark and lockups
 ```
@@ -55,8 +59,14 @@ pip install -e .
 python -m tqr.qrstruct       # self-test of the QR structure maps
 python scripts/make_sculpture.py --mode 3qr URL_TOP URL_FRONT URL_SIDE --out sculpture.stl
 python scripts/make_tile.py URL_TOP URL_NORTH URL_EAST URL_SOUTH URL_WEST
+python scripts/make_tile.py --hex URL_TOP URL_15 URL_75 URL_135 URL_195 URL_255 URL_315   # seven views (experimental)
 python scripts/stl_check.py sculpture.stl
+
+pip install -e ".[dev]" && pytest tests
 ```
+
+Both `make_` scripts check that every view decodes and exit with code 3 if one does not; `--help` lists the options
+(error correction, logo text, output name).
 
 Node.js 20 or newer for the web app and the JavaScript tests:
 
