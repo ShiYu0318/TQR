@@ -137,6 +137,7 @@ export function setState(saved: Partial<SavedState> | null | undefined) {
   colors.gradient = sc.grad === "custom" ? "custom" : keyOf(sc.grad, GRADIENTS, colors.gradient);
   colors.gradDir = oneOf(sc.gradDir, ["up", "lr", "fb", "diag"] as Colors["gradDir"][], colors.gradDir);
   st.setDesign(design);
+  useStudio.setState({ typed: start.typed }); // what was typed belongs to the design being replaced
   st.setLook({
     colors,
     look: oneOf(s.look, ["sil", "real", "solid", "pieces"] as Look[], l.look),
