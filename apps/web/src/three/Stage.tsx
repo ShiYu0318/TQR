@@ -50,6 +50,7 @@ export function Stage() {
   const result = useStudio((s) => s.result);
   const model = useStudio((s) => s.model);
   const moduleMm = useStudio((s) => s.moduleMm.sil);
+  const tileModel = useStudio((s) => s.tile.model);
   const tileMm = useStudio((s) => s.moduleMm.tile);
   const strut = useStudio((s) => s.design.strut);
   const look = useStudio((s) => s.look);
@@ -57,7 +58,7 @@ export function Stage() {
   // cylinders and spheres only for unconnected sculptures (they touch along lines or points)
   const shape = !unconnected && (look.shape === "cylinder" || look.shape === "sphere") ? "cube" : look.shape;
   const shown = useMemo(() => result ?? placeholder(), [result]);
-  const footprint = tileFootprint(tileMm);
+  const footprint = tileFootprint(tileModel, tileMm);
   const tile = model === "tile";
   const size = tile ? footprint[0] : shown.n * moduleMm * 1.25;
   return (
@@ -75,14 +76,14 @@ export function Stage() {
       <HeadLight />
       <Backdrop backdrop={look.backdrop} backlit={model === "sil" && look.look === "sil"} floor={look.floor} model={model} size={size} footprint={footprint} />
       {tile ? (
-        <Tile moduleMm={tileMm} dark={look.colors.dark} light={look.colors.light} />
+        <Tile tile={tileModel} moduleMm={tileMm} dark={look.colors.dark} light={look.colors.light} />
       ) : (
         <Sculpture result={shown} moduleMm={moduleMm} strutWidth={strut / 100} look={look.look} colors={look.colors} shape={shape} />
       )}
       {/* the tile is never seen from under the table */}
       <CameraRig size={size} minPolar={0.001} maxPolar={tile ? Math.PI / 2 - 0.02 : Math.PI - 0.001} />
       <SpinDriver />
-      <Scanner backlitForScan={model === "sil" && look.look !== "sil"} modules={tile ? 0 : shown.n} />
+      <Scanner backlitForScan={model === "sil" && look.look !== "sil"} modules={tile ? tileModel.n : shown.n} />
       <LiveCamera />
       <RedrawOnChange />
     </Canvas>

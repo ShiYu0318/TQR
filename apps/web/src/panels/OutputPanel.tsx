@@ -6,7 +6,9 @@ import { FORMATS, download, sizeNote, type Format } from "@/lib/export";
 import { errorText } from "@/lib/export/messages";
 import { t, useT } from "@/i18n";
 
-const VIEWS = ["上方", "前方", "側面"];
+const VIEWS = { sil: ["上方", "前方", "側面"], tile: ["俯視", "北面", "東面", "南面", "西面"] };
+/** the tile has codes on its faces, not silhouettes */
+const TILE_LABEL: Partial<Record<Format, string>> = { "png-qr": "PNG（單一方向的 QR）", "svg-qr": "SVG（單一方向的 QR）" };
 
 /** Module size, file format (meshes, the silhouette QR of one view, or the view), file name and the download button. */
 export function OutputPanel() {
@@ -14,7 +16,8 @@ export function OutputPanel() {
   const mm = useStudio((s) => s.moduleMm[s.model]);
   const setModuleMm = useStudio((s) => s.setModuleMm);
   const result = useStudio((s) => s.result);
-  useStudio((s) => s.moduleMm); // the size note follows every module size
+  useStudio((s) => s.moduleMm); // the size note follows every module size, and the tile
+  useStudio((s) => s.tile.model);
   useT();
   const [format, setFormat] = useState<Format>("stl");
   const [view, setView] = useState(0);
@@ -25,15 +28,11 @@ export function OutputPanel() {
   const [msg, setMsg] = useState<{ text: string; bad?: boolean }>({ text: "" });
 
   useEffect(() => setDraft(String(mm)), [mm, model]);
-  // 2D QR silhouettes exist for the generated sculpture only; the side view only when it is a QR
+  // the sculpture's side view is offered only when it is a QR
   const qr2d = format === "png-qr" || format === "svg-qr";
   const sideIsQr = result?.kinds[2] === "qr";
-  useEffect(() => {
-    if (model !== "sil" && qr2d) setFormat("png-view");
-  }, [model, qr2d]);
-  useEffect(() => {
-    if (view === 2 && !sideIsQr) setView(0);
-  }, [view, sideIsQr]);
+  const offered = (i: number) => model === "tile" || i < 2 || sideIsQr;
+  useEffect(() => setView(0), [model, sideIsQr]);
 
   const run = async () => {
     setBusy(true);
@@ -83,14 +82,18 @@ export function OutputPanel() {
             <Term name="STL / OBJ">{t("整個模型合成一個網格，適合單色列印。")}</Term>
             <Term name="3MF">{t("3MF 含兩個零件，可直接用雙色印表機。")}</Term>
             <Term name={t("PNG（目前畫面）")}>{t("把畫面上看到的樣子存成圖片。")}</Term>
-            <Term name={t("QR 剪影（PNG、SVG）")}>{t("檢查可解碼保證時用的模組圖案，方向和畫面上看到的一樣。")}</Term>
+            {model === "sil" ? (
+              <Term name={t("QR 剪影（PNG、SVG）")}>{t("檢查可解碼保證時用的模組圖案，方向和畫面上看到的一樣。")}</Term>
+            ) : (
+              <Term name={t("單一方向的 QR（PNG、SVG）")}>{t("那個方向的平面 QR 碼，轉的方向和畫面上看到的一樣。")}</Term>
+            )}
           </>
         }
       >
         <select id="outFmt" className={inputClass} value={format} onChange={(e) => setFormat(e.target.value as Format)}>
           {FORMATS.map(([v, l]) => (
-            <option key={v} value={v} disabled={model !== "sil" && (v === "png-qr" || v === "svg-qr")}>
-              {t(l)}
+            <option key={v} value={v}>
+              {t((model === "tile" && TILE_LABEL[v]) || l)}
             </option>
           ))}
         </select>
@@ -99,8 +102,8 @@ export function OutputPanel() {
         <div className="flex flex-col gap-1.5" id="out2dWrap">
           <Field label="哪個方向" htmlFor="outView">
             <select id="outView" className={inputClass} value={view} onChange={(e) => setView(+e.target.value)}>
-              {VIEWS.map((l, i) => (
-                <option key={i} value={i} disabled={i === 2 && !sideIsQr}>
+              {VIEWS[model].map((l, i) => (
+                <option key={i} value={i} disabled={!offered(i)}>
                   {t(l)}
                 </option>
               ))}

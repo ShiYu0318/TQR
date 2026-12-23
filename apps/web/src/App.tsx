@@ -5,13 +5,18 @@ import { StageView } from "@/stage/StageView";
 import { BottomStats } from "@/components/BottomStats";
 import { farDistanceCm } from "@/three/geometry";
 import { generate } from "@/lib/actions";
+import { syncTile } from "@/lib/tileActions";
+import { tileDistanceCm, tileSideMm } from "@/lib/tile";
 import { takePendingView } from "@/lib/share";
 import { useStudio } from "@/store";
 
 // Layout: header on top, settings left and right of the 3D stage,
 // numbers and checks under it.
 export function App() {
-  useEffect(() => void generate({ ask: true }), []);
+  useEffect(() => {
+    void generate({ ask: true });
+    syncTile();
+  }, []);
   // each model opens on its own view: the sculpture from the front at scanning distance, the tile from the north
   const model = useStudio((s) => s.model);
   useEffect(() => {
@@ -19,7 +24,7 @@ export function App() {
     s.setCamera({ spin: null });
     const shared = model === "tile" ? takePendingView() : null;
     if (shared) s.requestView(shared.az, shared.el, shared.cm);
-    else if (model === "tile") s.requestView(0, 40, 30);
+    else if (model === "tile") s.requestView(0, 40, tileDistanceCm(tileSideMm(s.tile.model, s.moduleMm.tile)));
     else if (s.result) s.requestView(0, 0, farDistanceCm(s.result.n, s.moduleMm.sil));
   }, [model]);
   return (

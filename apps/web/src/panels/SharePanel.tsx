@@ -25,7 +25,7 @@ export function useShareLink(withView: boolean) {
     };
     later(0);
     const stopStore = useStudio.subscribe((s, p) => {
-      if (s.design !== p.design || s.look !== p.look || s.model !== p.model || s.moduleMm !== p.moduleMm || (withView && s.camera !== p.camera)) later(250);
+      if (s.design !== p.design || s.look !== p.look || s.model !== p.model || s.moduleMm !== p.moduleMm || s.tile.design !== p.tile.design || (withView && s.camera !== p.camera)) later(250);
     });
     // the 3D view reports every frame, moving or not: only a changed angle counts
     const stopCamera = withView

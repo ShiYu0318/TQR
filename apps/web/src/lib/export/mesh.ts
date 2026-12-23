@@ -121,7 +121,7 @@ export function sculptureParts(r: Result, strutWidth: number, moduleMm: number, 
 }
 
 /** the egg-crate tile's two filaments (box lists in voxels, drawn at 5 mm per module) */
-export function tileParts(tile: { vox: number; white: number[]; black: number[] }, moduleMm: number, colors: { dark: string; light: string }): Part[] {
+export function tileParts(tile: { vox: number; white: ArrayLike<number>; black: ArrayLike<number> }, moduleMm: number, colors: { dark: string; light: string }): Part[] {
   const scale = (tile.vox * moduleMm) / 5;
   return [
     { name: "light", color: colors.light, boxes: Int32Array.from(tile.white), scale },

@@ -6,7 +6,7 @@ import { t } from "@/i18n";
 import { captureView } from "@/three/Scanner";
 import { encodeContent, payloadPreview } from "./content";
 import { qrSvg } from "./qr";
-import { TILE } from "./tile";
+import { TILE_VIEWS, TILE_VIEW_NAMES } from "./tile";
 
 const W = 1200, H = 630, INK = "#e6edf3", MUTED = "#8b949e", BG = "#0d1117", PANEL = "#161b22", ACCENT = "#4493f8";
 
@@ -22,7 +22,7 @@ function picture(src: string): Promise<HTMLImageElement> {
 /** what each direction of the model on screen opens */
 export function cardLines(): [string, string][] {
   const s = useStudio.getState();
-  if (s.model === "tile") return (["T", "N", "E", "S", "W"] as const).map((k, i) => [t(["俯視", "北面", "東面", "南面", "西面"][i]), TILE.links[k]]);
+  if (s.model === "tile") return TILE_VIEWS.map((v) => [t(TILE_VIEW_NAMES[v]), payloadPreview(s.tile.model.links[v])]);
   const views = s.design.mode === "3qr" ? 3 : 2;
   return s.design.content.slice(0, views).map((c, i) => [t(["上方", "前方", "側面"][i]), payloadPreview(encodeContent(c.type, c.fields))]);
 }

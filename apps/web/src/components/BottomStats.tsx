@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useMemo } from "react";
 import { useStudio } from "@/store";
 import { t, useT } from "@/i18n";
-import { TILE } from "@/lib/tile";
+import { tileDistanceCm, tileSideMm, type TileData } from "@/lib/tile";
 import { bodies } from "@/lib/onePiece";
 import { useStale } from "@/lib/useStale";
 import { FaultNote, Remedies, useFaults } from "./Remedies";
@@ -131,28 +131,42 @@ export function BottomStats() {
   );
 }
 
-const QUIET = 4; // light modules around the tile's code, part of its size
+const LAYER_MM = 0.2;
 
-/** what there is to know about the demo tile: its size, and where to read each code from */
+/** each filament's volume in cm3 at 5 mm modules (the boxes never overlap) */
+function volumes(tile: TileData): [light: number, dark: number] {
+  const of = (b: ArrayLike<number>) => {
+    let v = 0;
+    for (let i = 0; i < b.length; i += 6) v += (b[i + 3] - b[i]) * (b[i + 4] - b[i + 1]) * (b[i + 5] - b[i + 2]);
+    return (v * tile.vox ** 3) / 1000;
+  };
+  return [of(tile.white), of(tile.black)];
+}
+
+/** what there is to know about the tile on screen: its size and material, and where to read each code from */
 function TileFacts() {
   const mm = useStudio((s) => s.moduleMm.tile);
+  const tile = useStudio((s) => s.tile.model);
+  const stale = useStale();
   const t = useT();
-  const { dims, vox } = TILE, n = Math.round((dims[0] * vox) / 5) - 2 * QUIET, side = (dims[0] * vox * mm) / 5;
+  const [light, dark] = useMemo(() => volumes(tile), [tile]);
+  const { n } = tile, side = tileSideMm(tile, mm), k = mm / 5, high = tile.dims[2] * tile.vox * k;
   const cells: [string, string][] = [
-    [String(Object.keys(TILE.links).length), t("一片上的 QR 碼")],
-    ["v" + (n - 17) / 4, t("QR 版本（{n}×{n} 格）", { n })],
+    ["v" + (n - 17) / 4, t("QR 版本（{n}×{n} 格），五個碼相同", { n })],
     [`${(side / 10).toFixed(1)} cm`, t("含白邊的邊長（一格 {mm} mm）", { mm })],
-    [`${((dims[2] * vox * mm) / 5).toFixed(1)} mm`, t("厚度，深淺兩色線材")],
+    [`${high.toFixed(1)} mm`, t("厚度，層高 {h} mm 時約 {k} 層", { h: LAYER_MM, k: Math.ceil(high / LAYER_MM - 1e-9) })],
+    [`${(light * k ** 3).toFixed(0)} + ${(dark * k ** 3).toFixed(0)} cm³`, t("淺色＋深色線材的實心體積（估算）")],
   ];
   return (
-    <section className={`area-bottom ${twoCards}`} aria-label={t("數字資訊")}>
+    <section className={`area-bottom ${twoCards} transition-opacity ${stale ? "opacity-45" : ""}`} aria-label={t("數字資訊")}>
       <Stats cells={cells} />
       <div className="flex min-h-0 flex-col gap-1.5 overflow-y-auto rounded-lg border border-rule bg-panel px-3 py-2.5">
         <div className="font-mono text-[11.5px] tracking-widest text-muted uppercase">{t("怎麼讀")}</div>
         <div className="flex flex-col gap-1 text-[13px]">
-          <Row name={t("上方的碼")}>{t("平放在桌上，從正上方看。")}</Row>
-          <Row name={t("四邊的碼")}>{t("站到北、東、南、西其中一邊，往下斜 35° 到 50° 看。")}</Row>
-          <Row name={t("閱讀距離")}>{t("約 {cm} cm，不需要背光。", { cm: Math.round((30 * mm) / 5) })}</Row>
+          <Row name={t("上方的碼")}>{t("平放在桌上，從正上方 15° 以內看。")}</Row>
+          <Row name={t("四邊的碼")}>{t("站到北、東、南、西其中一邊，往下斜 35° 到 55° 看。")}</Row>
+          <Row name={t("閱讀距離")}>{t("約 {cm} cm，不需要背光。", { cm: tileDistanceCm(side) })}</Row>
+          <p className="m-0 text-xs leading-snug text-muted">{t("角度是模擬結果，還沒有實際列印測試。")}</p>
         </div>
       </div>
     </section>

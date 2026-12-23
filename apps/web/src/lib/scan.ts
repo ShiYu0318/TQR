@@ -5,7 +5,6 @@ import { captureScan } from "@/three/Scanner";
 import { live } from "@/three/live";
 import { readDistanceCm } from "@/three/geometry";
 import { scanHint, type ScanHint } from "./scanHint";
-import { TILE } from "./tile";
 import { spawnScanner } from "@/lib/spawn";
 
 let worker: Comlink.Remote<ScanApi> | null = null;
@@ -42,7 +41,7 @@ async function scanOnce(quick: boolean): Promise<string | null> {
   const image = await captureScan();
   const text = await scanWorker().scan(Comlink.transfer(image, [image.data.buffer]), quick);
   const s = useStudio.getState();
-  const links: Record<string, string | undefined> = s.model === "sil" ? { top: s.links[0], front: s.links[1], side: s.links[2] } : TILE.links;
+  const links: Record<string, string | undefined> = s.model === "sil" ? { top: s.links[0], front: s.links[1], side: s.links[2] } : s.tile.model.links;
   const key = text ? (Object.keys(links).find((k) => links[k] === text) ?? null) : null;
   s.setScan({ ready: true, text, key, ...(text ? { reason: key ? "" : "不是這個模型的連結" } : hint()) });
   return text;

@@ -1,5 +1,5 @@
 import type { Result } from "@tqr/tri-core";
-import { TILE } from "@/lib/tile";
+import type { TileData } from "@/lib/tile";
 
 // Voxel (x, y, z) sits at (x − n/2, z − n/2, −(y − n/2)) · module in three.js:
 // three's y is the sculpture's height and the front camera looks along +z.
@@ -50,7 +50,6 @@ export function maxDistanceCm(n: number, s: number): number {
 }
 
 /** a point of the tile (voxels: x grows to the east, y to the north, z up) in scene units */
-export function tilePoint(x: number, y: number, z: number): [number, number, number] {
-  const { dims, vox } = TILE;
+export function tilePoint({ dims, vox }: Pick<TileData, "dims" | "vox">, x: number, y: number, z: number): [number, number, number] {
   return [(x - dims[0] / 2) * vox, z * vox, -(y - dims[1] / 2) * vox];
 }

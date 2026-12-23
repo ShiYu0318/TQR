@@ -1,7 +1,7 @@
 // Share tokens must round-trip, and unknown or broken settings must not get in.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useStudio } from "@/store";
-import { decodeShare, decodeState, encodeShare, encodeState, getState, MAX_STATE_BYTES, openSharedHash, setState, takePendingView } from "./share";
+import { decodeShare, decodeState, encodeShare, encodeState, getState, MAX_STATE_BYTES, openSharedHash, setState, sharedState, takePendingView } from "./share";
 
 describe("share tokens", () => {
   it("round-trip the whole design, look and module sizes", () => {
@@ -58,6 +58,47 @@ describe("share tokens", () => {
   it("keeps only the fields a content type has, with the right types", () => {
     setState({ v: 1, content: [{ t: "wifi", f: { ssid: "a", enc: "ROT13", pass: 5, hidden: "yes", extra: "x" } }, { t: "url", f: [] }, { t: "event", f: { title: "t", allday: true } }] } as never);
     expect(getState().content).toEqual([{ t: "wifi", f: { ssid: "a" } }, { t: "url", f: {} }, { t: "event", f: { title: "t", allday: true } }]);
+  });
+});
+
+describe("the five-view tile's settings", () => {
+  const own = () => {
+    useStudio.setState(useStudio.getInitialState());
+    const s = useStudio.getState(), content = [...s.tile.design.content];
+    content[2] = { type: "wifi", fields: { ssid: "咖啡廳", enc: "WPA", pass: "p@ss" } };
+    s.setTileDesign({ content, level: "Q", version: 5, height: 9, border: 5 });
+    s.setModel("tile");
+    return getState();
+  };
+  it("round-trip, and are left out while they are the demo's", async () => {
+    useStudio.setState(useStudio.getInitialState());
+    expect(getState().tile).toBeUndefined();
+    const s = own();
+    useStudio.setState(useStudio.getInitialState());
+    setState(await decodeShare(await encodeShare(s)));
+    expect(getState()).toEqual(s);
+    expect(useStudio.getState().tile.design).toMatchObject({ level: "Q", version: 5, height: 9, border: 5 });
+  });
+  it("links from before they existed open with the demo", () => {
+    const { tile: _tile, ...old } = own();
+    setState(old);
+    expect(useStudio.getState().tile.design).toEqual(useStudio.getInitialState().tile.design);
+  });
+  it("are checked like everything else", () => {
+    const s = own();
+    for (const tile of [7, null, [], { c: "x", ec: "Z", ver: 41, h: 500, b: -1 }, { c: [null, { t: "nope" }], ver: "3", h: 9.5, b: NaN }]) {
+      setState({ ...s, tile } as never);
+      expect(getState().tile).toBeUndefined();
+    }
+  });
+  it("a link carries only the texts of the model it shows", () => {
+    const s = own();
+    useStudio.getState().setContent(0, { type: "text", fields: { text: "mine" } });
+    expect(sharedState().tile).toEqual(s.tile);
+    expect(JSON.stringify(sharedState())).not.toContain("mine");
+    useStudio.getState().setModel("sil");
+    expect(sharedState().tile).toBeUndefined();
+    expect(JSON.stringify(sharedState())).toContain("mine");
   });
 });
 

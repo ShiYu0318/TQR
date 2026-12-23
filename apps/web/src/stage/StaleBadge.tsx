@@ -1,13 +1,13 @@
 import { useStudio } from "@/store";
-import { generate } from "@/lib/actions";
+import { useRun } from "@/lib/useRun";
 import { useStale } from "@/lib/useStale";
 import { useT } from "@/i18n";
 import { tap } from "./ControlBar";
 
-/** says that the sculpture on screen is older than the settings, with the way to bring it up to date */
+/** says that the model on screen is older than the settings, with the way to bring it up to date */
 export function StaleBadge() {
   const stale = useStale();
-  const busy = useStudio((s) => s.busy);
+  const { busy, start } = useRun();
   const clean = useStudio((s) => s.clean);
   const t = useT();
   if (!stale || clean) return null;
@@ -20,7 +20,7 @@ export function StaleBadge() {
       <button
         type="button"
         disabled={busy}
-        onClick={() => void generate({ iso: true })}
+        onClick={start}
         className={`${tap} flex-none cursor-pointer rounded-md border border-accent bg-accent px-2.5 py-0.5 text-xs font-bold text-accent-ink disabled:cursor-wait disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
       >
         {t("重新生成")}

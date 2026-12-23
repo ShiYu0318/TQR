@@ -1,8 +1,9 @@
 import type { Method } from "@tqr/tri-core";
 import { useStudio } from "@/store";
-import { Field, Labelled, Note, Panel, inputClass } from "@/components/Panel";
-import { Info, Term } from "@/components/Info";
+import { Field, Labelled, Panel, inputClass } from "@/components/Panel";
+import { Term } from "@/components/Info";
 import type { ReactNode } from "react";
+import { TileStructure } from "./TileStructure";
 import { t, useT } from "@/i18n";
 
 const METHODS: [Method, string, string][] = [
@@ -35,15 +36,7 @@ export function StructurePanel() {
   return (
     <Panel id="structure" title="結構" side="left">
       {model === "tile" ? (
-        <>
-          <div className="flex items-center gap-1.5">
-            <Note>{t("示範模型的結構不能調整。")}</Note>
-            <Info topic="結構">
-              <p>{t("蛋格是一片平放的板子：每個 QR 模組是一個開口的格子，格子四面牆各帶一個方向的碼，格底帶俯視的碼，所以一片能放五個碼。")}</p>
-              <p>{t("從正上方讀俯視的碼；站到北、東、南、西任一邊，往下斜 35° 到 50° 讀那一邊的碼。")}</p>
-            </Info>
-          </div>
-        </>
+        <TileStructure />
       ) : (
         <>
           <Field

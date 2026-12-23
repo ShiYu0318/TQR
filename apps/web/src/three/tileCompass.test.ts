@@ -15,7 +15,7 @@ function picture(point: [number, number, number], azimuth: number, elevation: nu
 }
 
 describe("tile compass", () => {
-  const [w, d, h] = TILE.dims, north = tilePoint(w / 2, d, h), east = tilePoint(w, d / 2, h);
+  const [w, d, h] = TILE.dims, north = tilePoint(TILE, w / 2, d, h), east = tilePoint(TILE, w, d / 2, h);
   it("shows north up and east right in the top view, like the direction pad", () => {
     expect(picture(north, TILE_TOP_AZIMUTH, 89.9).y).toBeGreaterThan(0.1);
     expect(picture(east, TILE_TOP_AZIMUTH, 89.9).x).toBeGreaterThan(0.1);
@@ -30,7 +30,7 @@ describe("tile compass", () => {
     const dark = (i: number, j: number) => {
       const x = quiet + (i + 0.5) * cell, y = quiet + (j + 0.5) * cell;
       for (let k = 0; k < TILE.black.length; k += 6) {
-        const [x0, y0, , x1, y1] = TILE.black.slice(k, k + 5);
+        const [x0, y0, , x1, y1] = Array.from(TILE.black).slice(k, k + 5);
         if (x > x0 && x < x1 && y > y0 && y < y1) return true;
       }
       return false;

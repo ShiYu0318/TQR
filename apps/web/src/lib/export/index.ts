@@ -3,7 +3,8 @@ import { useStudio } from "@/store";
 import { cellFacts } from "@/three/colouring";
 import { farDistanceCm, occupiedCells } from "@/three/geometry";
 import { captureView } from "@/three/Scanner";
-import { TILE } from "@/lib/tile";
+import { TILE_VIEWS } from "@/lib/tile";
+import { tileCode } from "@/lib/tileSolve";
 import { t } from "@/i18n";
 import { Notice } from "./errors";
 import { fileBase } from "./fileName";
@@ -22,13 +23,13 @@ export const FORMATS: [Format, string][] = [
   ["png-qr", "PNG（QR 剪影）"],
   ["svg-qr", "SVG（QR 剪影）"],
 ];
-export const VIEW_FILE = ["top", "front", "side"];
+export const VIEW_FILE = { sil: ["top", "front", "side"], tile: ["top", "north", "east", "south", "west"] };
 
 export interface ExportOptions {
   format: Format;
   /** file name without extension */
   name: string;
-  /** 2D QR: which view (0 top, 1 front, 2 side) and how many light modules around it */
+  /** 2D QR: which view (an index into VIEW_FILE) and how many light modules around it */
   view: number;
   border: number;
 }
@@ -41,10 +42,10 @@ class NoModel extends Notice {
 
 /** the overall size, and for the sculpture how far away its silhouettes read */
 export function sizeNote(): string {
-  const { model, moduleMm, result } = useStudio.getState();
+  const { model, moduleMm, result, tile } = useStudio.getState();
   const cm = (x: number) => (x / 10).toFixed(1);
   if (model === "tile") {
-    const u = (TILE.vox * moduleMm.tile) / 5, d = TILE.dims;
+    const u = (tile.model.vox * moduleMm.tile) / 5, d = tile.model.dims;
     return t("總尺寸 {w} × {h} × {d} cm。", { w: cm(d[0] * u), h: cm(d[1] * u), d: cm(d[2] * u) });
   }
   if (!result) return "";
@@ -58,8 +59,8 @@ export function sizeNote(): string {
 
 /** the printable parts of the model on screen */
 export function modelParts(): Part[] {
-  const { model, moduleMm, result, design, look } = useStudio.getState();
-  if (model === "tile") return tileParts(TILE, moduleMm.tile, look.colors);
+  const { model, moduleMm, result, design, look, tile } = useStudio.getState();
+  if (model === "tile") return tileParts(tile.model, moduleMm.tile, look.colors);
   if (!result) throw new NoModel();
   const cells = occupiedCells(result), facts = cellFacts(result, cells);
   const finder = new Set(cells.filter((_, i) => facts.finder[i]));
@@ -76,9 +77,10 @@ export async function download(o: ExportOptions): Promise<string> {
     return t("已下載 {f}。", { f: name });
   }
   if (o.format === "png-qr" || o.format === "svg-qr") {
-    const { result } = useStudio.getState();
-    if (!result) throw new NoModel();
-    const { n, S } = silhouetteImage(result, o.view), name = `${base}-${VIEW_FILE[o.view]}.${o.format === "svg-qr" ? "svg" : "png"}`;
+    const { model, result, tile } = useStudio.getState();
+    if (model === "sil" && !result) throw new NoModel();
+    const { n, S } = model === "tile" ? tileCode(tile.model, TILE_VIEWS[o.view]) : silhouetteImage(result!, o.view);
+    const name = `${base}-${VIEW_FILE[model][o.view]}.${o.format === "svg-qr" ? "svg" : "png"}`;
     saveBlob(o.format === "svg-qr" ? new Blob([silhouetteSvg(n, S, o.border)], { type: "image/svg+xml" }) : await silhouettePng(n, S, o.border), name);
     return t("已下載 {f}。", { f: name });
   }

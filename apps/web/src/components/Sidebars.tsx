@@ -1,5 +1,5 @@
 import { useStudio } from "@/store";
-import { generate } from "@/lib/actions";
+import { useRun } from "@/lib/useRun";
 import { ContentPanel } from "@/panels/ContentPanel";
 import { StructurePanel } from "@/panels/StructurePanel";
 import { LookPanel } from "@/panels/LookPanel";
@@ -14,8 +14,7 @@ import { say } from "@/i18n/message";
 /** Left column: design panels that scroll, and the one main action pinned below them. */
 export function LeftSidebar() {
   const model = useStudio((s) => s.model);
-  const busy = useStudio((s) => s.busy);
-  const message = useStudio((s) => s.message);
+  const { busy, message, start } = useRun();
   const sil = model === "sil";
   const t = useT();
   return (
@@ -26,24 +25,22 @@ export function LeftSidebar() {
         <LookPanel />
         {sil && <CenterLogoPanel />}
       </div>
-      {sil && (
-        <div className="flex flex-none flex-col gap-1.5 pt-3" id="genActions">
-          {message && (
-            <p className="m-0 text-xs leading-snug text-warn" role="status">
-              {say(message)}
-            </p>
-          )}
-          <button
-            type="button"
-            id="gen"
-            disabled={busy}
-            onClick={() => void generate({ iso: true })}
-            className="w-full cursor-pointer rounded-lg border border-accent bg-accent px-2.5 py-2.75 text-[15px] font-bold tracking-[.06em] text-accent-ink disabled:cursor-wait disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            {t("生成")}
-          </button>
-        </div>
-      )}
+      <div className="flex flex-none flex-col gap-1.5 pt-3" id="genActions">
+        {message && (
+          <p className="m-0 text-xs leading-snug text-warn" role="status">
+            {say(message)}
+          </p>
+        )}
+        <button
+          type="button"
+          id="gen"
+          disabled={busy}
+          onClick={start}
+          className="w-full cursor-pointer rounded-lg border border-accent bg-accent px-2.5 py-2.75 text-[15px] font-bold tracking-[.06em] text-accent-ink disabled:cursor-wait disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          {t("生成")}
+        </button>
+      </div>
     </aside>
   );
 }

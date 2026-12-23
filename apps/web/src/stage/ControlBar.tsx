@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { useStudio, type Model } from "@/store";
-import { TILE } from "@/lib/tile";
+import type { TileView } from "@tqr/tri-core/tile";
 import { TILE_TOP_AZIMUTH, VIEW_TOL, dirOf, live, subscribeLive } from "@/three/live";
 import { overlay } from "./RightColumn";
 import { useT } from "@/i18n";
@@ -70,6 +70,7 @@ export function ControlBar() {
   const setCamera = useStudio((s) => s.setCamera);
   const requestView = useStudio((s) => s.requestView);
   const links = useStudio((s) => s.links);
+  const tileLinks = useStudio((s) => s.tile.model.links);
   const mode = useStudio((s) => s.generatedWith?.mode);
   const result = useStudio((s) => s.result);
   const found = useStudio((s) => s.found[model]);
@@ -82,7 +83,7 @@ export function ControlBar() {
   const litKeys = new Set([...lit].map((i) => views[i][3]));
 
   const linkOf = (k: string): string | null => {
-    if (model === "tile") return TILE.links[k as keyof typeof TILE.links];
+    if (model === "tile") return tileLinks[k as TileView];
     const i = ["top", "front", "side"].indexOf(k);
     return result ? (links[i] ?? null) : null;
   };

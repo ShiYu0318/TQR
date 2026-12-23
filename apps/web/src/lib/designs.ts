@@ -7,6 +7,7 @@ import { contentTitle } from "./content";
 import { sculptureThumb } from "./thumbnail";
 import { getState, setState, type SavedState } from "./share";
 import { cancelGenerate, generate, showResult } from "./actions";
+import { cancelTile, syncTile } from "./tileActions";
 import { currentId, setCurrent } from "./current";
 import { openStore, type DesignRecord, type DesignStore } from "./designStore";
 
@@ -53,7 +54,7 @@ export async function listDesigns(): Promise<DesignRecord[]> {
 }
 
 function defaultName(): string {
-  const c = useStudio.getState().design.content[0];
+  const s = useStudio.getState(), c = (s.model === "tile" ? s.tile.design : s.design).content[0];
   return contentTitle(c.type, c.fields);
 }
 
@@ -146,8 +147,10 @@ export async function loadDesign(id: string): Promise<boolean> {
   const record = await (await designStore()).get(id);
   if (!record) return false;
   cancelGenerate(); // a run for the design on screen must not land on this one
+  cancelTile();
   setState(record.state);
   setCurrent(id);
+  syncTile();
   const s = useStudio.getState();
   if (s.model === "sil") {
     if (record.result) showResult(record.result.result, record.result.links);
@@ -199,12 +202,13 @@ export async function importText(text: string, fileName = ""): Promise<{ added: 
 export function newDesign() {
   const s = useStudio.getState(), start = useStudio.getInitialState();
   useStudio.setState({
-    model: "sil",
     design: start.design,
     typed: start.typed,
+    tile: { ...s.tile, design: start.tile.design, typed: start.tile.typed },
     look: { ...start.look, backdrop: s.look.backdrop, floor: s.look.floor },
     moduleMm: start.moduleMm,
   });
   setCurrent(null);
+  syncTile();
   void generate();
 }
