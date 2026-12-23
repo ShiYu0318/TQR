@@ -7,9 +7,10 @@ import { saveBlob } from "@/lib/export/formats";
 import { shareCard } from "@/lib/shareCard";
 import { live, subscribeLive } from "@/three/live";
 import { t, useT } from "@/i18n";
+import { msg, say, type Message } from "@/i18n/message";
 
 /** set by main.tsx when the page opened on a shared link */
-export const sharedNote = { text: "" };
+export const sharedNote: { text: Message | null } = { text: null };
 
 /**
  * The link for the design on screen, kept ready (compressing takes a moment) so a click can copy it at once: browsers
@@ -49,7 +50,7 @@ export function useShareLink(withView: boolean) {
 /** Hand the design to someone else: a link that opens it. */
 export function SharePanel() {
   useT();
-  const [msg, setMsg] = useState(() => (sharedNote.text ? t(sharedNote.text) : ""));
+  const [note, setNote] = useState<Message | null>(() => sharedNote.text);
   const [withView, setWithView] = useState(false);
   const [shown, setShown] = useState("");
   const { link, stale, fresh } = useShareLink(withView);
@@ -63,14 +64,14 @@ export function SharePanel() {
     // showing the link to copy by hand
     const text = stale ? await fresh() : link;
     const fallback = () => {
-      setMsg(t("連結已產生，可以從這裡複製："));
+      setNote(msg("連結已產生，可以從這裡複製："));
       setShown(text);
       requestAnimationFrame(() => urlBox.current?.select());
     };
     if (!text) return;
     if (navigator.clipboard?.writeText)
       navigator.clipboard.writeText(text).then(() => {
-        setMsg(t("已複製分享連結（{n} 字元）。", { n: text.length }));
+        setNote(msg("已複製分享連結（{n} 字元）。", { n: text.length }));
         setShown("");
       }, fallback);
     else fallback();
@@ -79,7 +80,7 @@ export function SharePanel() {
   const saveCard = async () => {
     const text = stale ? await fresh() : link;
     saveBlob(await shareCard(text), "tqr-share.png");
-    setMsg(t("已下載分享圖卡 tqr-share.png。"));
+    setNote(msg("已下載分享圖卡 tqr-share.png。"));
   };
   // the system share sheet (phones, some desktops): the card and the link together when files can be shared
   const canShare = typeof navigator.share === "function";
@@ -90,9 +91,9 @@ export function SharePanel() {
       const card = new File([await shareCard(url)], "tqr-share.png", { type: "image/png" });
       if (navigator.canShare?.({ files: [card] })) data.files = [card];
       await navigator.share(data);
-      setMsg(t("已交給系統的分享選單。"));
+      setNote(msg("已交給系統的分享選單。"));
     } catch (e) {
-      if ((e as Error).name !== "AbortError") setMsg(t("無法開啟系統的分享選單，可以改用複製連結。"));
+      if ((e as Error).name !== "AbortError") setNote(msg("無法開啟系統的分享選單，可以改用複製連結。"));
     }
   };
 
@@ -138,7 +139,7 @@ export function SharePanel() {
       )}
       {shown && <input ref={urlBox} type="text" id="shareUrl" readOnly value={shown} aria-label={t("分享連結")} className={`${inputClass} font-mono text-[11.5px]`} onFocus={(e) => e.target.select()} />}
       <p id="shareMsg" aria-live="polite" className="m-0 min-h-lh text-xs leading-snug text-muted">
-        {msg}
+        {say(note)}
       </p>
     </Panel>
   );

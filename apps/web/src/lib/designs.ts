@@ -5,7 +5,7 @@ import { t } from "@/i18n";
 import { captureView } from "@/three/Scanner";
 import { contentTitle } from "./content";
 import { getState, setState, type SavedState } from "./share";
-import { generate, showResult } from "./actions";
+import { cancelGenerate, generate, showResult } from "./actions";
 import { indexedDbStore, memoryStore, type DesignRecord, type DesignStore } from "./designStore";
 
 export type { DesignRecord } from "./designStore";
@@ -136,6 +136,7 @@ export async function deleteDesign(id: string) {
 export async function loadDesign(id: string): Promise<boolean> {
   const record = await (await designStore()).get(id);
   if (!record) return false;
+  cancelGenerate(); // a run for the design on screen must not land on this one
   setState(record.state);
   setCurrent(id);
   const s = useStudio.getState();

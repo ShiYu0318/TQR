@@ -9,6 +9,7 @@ import { OutputPanel } from "@/panels/OutputPanel";
 import { SharePanel } from "@/panels/SharePanel";
 import { DesignsPanel } from "@/panels/DesignsPanel";
 import { useT } from "@/i18n";
+import { say } from "@/i18n/message";
 
 /** Left column: design panels that scroll, and the one main action pinned below them. */
 export function LeftSidebar() {
@@ -29,7 +30,7 @@ export function LeftSidebar() {
         <div className="flex flex-none flex-col gap-1.5 pt-3" id="genActions">
           {message && (
             <p className="m-0 text-xs leading-snug text-warn" role="status">
-              {message}
+              {say(message)}
             </p>
           )}
           <button

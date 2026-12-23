@@ -19,6 +19,7 @@ import {
 import { getState } from "@/lib/share";
 import { saveBlob } from "@/lib/export/formats";
 import { t, useT } from "@/i18n";
+import { msg, say, type Message } from "@/i18n/message";
 
 const small = "cursor-pointer rounded border border-rule bg-transparent px-1.5 py-0.5 text-[11.5px] text-muted hover:border-muted hover:text-ink disabled:cursor-default disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -39,11 +40,10 @@ function Thumb({ src }: { src: string | null }) {
 export function DesignsPanel() {
   useT();
   const lang = useStudio((s) => s.lang);
-  const busy = useStudio((s) => s.busy);
   const [items, setItems] = useState<DesignRecord[]>([]);
   const [current, setCurrent] = useState<string | null>(currentId);
   const [durable, setDurable] = useState(true);
-  const [msg, setMsg] = useState("");
+  const [note, setNote] = useState<Message | Message[] | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -61,25 +61,25 @@ export function DesignsPanel() {
 
   const open = items.find((d) => d.id === current) ?? null;
   const when = (ms: number) => new Date(ms).toLocaleString(lang === "zh" ? "zh-TW" : "en-US", { dateStyle: "short", timeStyle: "short", hour12: false });
-  const run = async (work: () => Promise<unknown>, done: string) => {
+  const run = async (work: () => Promise<unknown>, done: Message) => {
     try {
       await work();
-      setMsg(done);
+      setNote(done);
     } catch {
-      setMsg(t("這個瀏覽器不允許儲存（例如無痕模式）。可以改用匯出 JSON。"));
+      setNote(msg("這個瀏覽器不允許儲存（例如無痕模式）。可以改用匯出 JSON。"));
     }
     await refresh();
   };
 
-  const save = () => run(() => saveNew(), t("已存成新的設計。"));
-  const update = () => open && run(() => updateDesign(open.id), t("已更新「{n}」。", { n: open.name }));
-  const load = (d: DesignRecord) => run(() => loadDesign(d.id), d.result ? t("已開啟「{n}」。", { n: d.name }) : t("已開啟「{n}」，正在重新生成模型。", { n: d.name }));
-  const copy = (d: DesignRecord) => run(() => duplicateDesign(d.id), t("已複製「{n}」。", { n: d.name }));
+  const save = () => run(() => saveNew(), msg("已存成新的設計。"));
+  const update = () => open && run(() => updateDesign(open.id), msg("已更新「{n}」。", { n: open.name }));
+  const load = (d: DesignRecord) => run(() => loadDesign(d.id), d.result ? msg("已開啟「{n}」。", { n: d.name }) : msg("已開啟「{n}」，正在重新生成模型。", { n: d.name }));
+  const copy = (d: DesignRecord) => run(() => duplicateDesign(d.id), msg("已複製「{n}」。", { n: d.name }));
   const rename = async () => {
     if (!renaming) return;
     const { id, name } = renaming;
     setRenaming(null);
-    await run(() => renameDesign(id, name), t("已改名。"));
+    await run(() => renameDesign(id, name), msg("已改名。"));
   };
   const remove = (d: DesignRecord) => {
     clearTimeout(timer.current);
@@ -89,16 +89,16 @@ export function DesignsPanel() {
       return;
     }
     setConfirmDelete(null);
-    void run(() => deleteDesign(d.id), t("已刪除「{n}」。", { n: d.name }));
+    void run(() => deleteDesign(d.id), msg("已刪除「{n}」。", { n: d.name }));
   };
   const exportEverything = async () => {
     const { text, count } = await exportAll();
     saveBlob(new Blob([text], { type: "application/json" }), "tqr-designs.json");
-    setMsg(t("已匯出 {k} 個設計到 tqr-designs.json。", { k: count }));
+    setNote(msg("已匯出 {k} 個設計到 tqr-designs.json。", { k: count }));
   };
   const exportCurrent = () => {
     saveBlob(new Blob([JSON.stringify(getState(), null, 2)], { type: "application/json" }), "tqr-settings.json");
-    setMsg(t("已匯出 tqr-settings.json。"));
+    setNote(msg("已匯出 tqr-settings.json。"));
   };
   const importFiles = async (files: FileList | null) => {
     let added = 0, skipped = 0, bad = 0;
@@ -112,17 +112,22 @@ export function DesignsPanel() {
       }
     }
     if (file.current) file.current.value = "";
-    setMsg(
+    setNote(
       bad && !added
-        ? t("這個檔案不是 TQR Studio 的設定檔。")
-        : t("已匯入 {a} 個設計", { a: added }) + (skipped ? t("，略過 {s} 個重複的", { s: skipped }) : "") + (bad ? t("，{b} 個檔案無法讀取", { b: bad }) : "") + t("。"),
+        ? msg("這個檔案不是 TQR Studio 的設定檔。")
+        : [
+            msg("已匯入 {a} 個設計", { a: added }),
+            ...(skipped ? [msg("，略過 {s} 個重複的", { s: skipped })] : []),
+            ...(bad ? [msg("，{b} 個檔案無法讀取", { b: bad })] : []),
+            msg("。"),
+          ],
     );
     await refresh();
   };
   const start = () => {
     newDesign();
     setCurrent(null);
-    setMsg(t("已開始新的設計。"));
+    setNote(msg("已開始新的設計。"));
   };
 
   return (
@@ -142,7 +147,7 @@ export function DesignsPanel() {
           </PanelIcon>
           <span>{open ? t("另存新的") : t("儲存目前設計")}</span>
         </button>
-        <button type="button" id="newDesign" className={`${buttonClass} flex-none`} onClick={start} disabled={busy}>
+        <button type="button" id="newDesign" className={`${buttonClass} flex-none`} onClick={start}>
           {t("新設計")}
         </button>
       </div>
@@ -176,7 +181,7 @@ export function DesignsPanel() {
                   {d.result ? " · " + t("含模型") : ""}
                 </span>
                 <div className="flex flex-wrap gap-1">
-                  <button type="button" className={small} disabled={busy} onClick={() => void load(d)}>
+                  <button type="button" className={small} onClick={() => void load(d)}>
                     {t("開啟")}
                   </button>
                   <button type="button" className={small} onClick={() => setRenaming({ id: d.id, name: d.name })}>
@@ -211,7 +216,7 @@ export function DesignsPanel() {
         <input ref={file} type="file" id="importFile" accept="application/json,.json" multiple hidden onChange={(e) => void importFiles(e.target.files)} />
       </div>
       <p id="designsMsg" aria-live="polite" className="m-0 min-h-lh text-xs leading-snug text-muted">
-        {msg}
+        {say(note)}
       </p>
     </Panel>
   );

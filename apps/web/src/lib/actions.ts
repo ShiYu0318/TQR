@@ -1,28 +1,58 @@
 import type { Result } from "@tqr/tri-core";
-import { useStudio } from "@/store";
+import { useStudio, type Design } from "@/store";
 import { farDistanceCm } from "@/three/geometry";
 import { ISO_ELEVATION } from "@/three/live";
-import { prepare, solverError } from "./solve";
-import { solverWorker } from "./solverClient";
+import { UserError, msg, type Message } from "@/i18n/message";
+import { estimateSeconds, LONG_SOLVE_S } from "./estimate";
+import { prepare, solverError, type Prepared } from "./solve";
+import { runSolver, stopSolver } from "./solverClient";
 import { takePendingView } from "./share";
+
+/** counts generations: a run whose number is no longer the latest must not touch the page */
+let run = 0;
+
+function tryPrepare(design: Design): Prepared | Message {
+  try {
+    return prepare(design);
+  } catch (e) {
+    return e instanceof UserError ? e.text : solverError(String((e as Error)?.message ?? e));
+  }
+}
 
 /**
  * Run the solver (in a worker) on the current design, show the result and frame it: from the front at scanning distance,
- * or with `iso` from the isometric view that shows all three sides at once.
+ * or with `iso` from the isometric view that shows all three sides at once. A run still going is replaced. With `ask`,
+ * a design that would take long is not started; the page asks first.
  */
-export async function generate({ iso = false } = {}) {
+export async function generate({ iso = false, ask = false } = {}) {
+  const id = ++run;
+  stopSolver();
   const { design, setBusy } = useStudio.getState();
-  let prepared;
-  try {
-    prepared = prepare(design);
-  } catch (e) {
-    return setBusy(false, (e as Error).message);
+  const prepared = tryPrepare(design);
+  if ("key" in prepared) return setBusy(false, prepared);
+  if (ask && estimateSeconds(prepared.spec.version, design.method) >= LONG_SOLVE_S) {
+    setBusy(false);
+    return useStudio.setState({ ask: true });
   }
   setBusy(true);
-  const out = await solverWorker().generate(prepared.spec);
-  if (!out.ok) return setBusy(false, solverError(out.error));
-  setBusy(false);
-  showResult(out.result, prepared.links, design, iso);
+  let failed: Message | null = null;
+  try {
+    const out = await runSolver(prepared.spec);
+    if (id !== run) return;
+    if (out.ok) showResult(out.result, prepared.links, design, iso);
+    else failed = solverError(out.error);
+  } catch {
+    failed = msg("計算程式沒有回應或無法載入。請重新整理頁面後再試一次。");
+  } finally {
+    if (id === run) setBusy(false, failed);
+  }
+}
+
+/** stop the run in progress and keep the model that was there before */
+export function cancelGenerate(message: Message | null = null) {
+  run++;
+  stopSolver();
+  useStudio.getState().setBusy(false, message);
 }
 
 /** Show a generated sculpture for `design` (the one on screen unless given) and frame it at scanning distance. */

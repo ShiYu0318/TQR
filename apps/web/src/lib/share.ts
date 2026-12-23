@@ -6,6 +6,7 @@ import type { Level, Mode } from "@tqr/tri-core";
 import { CONTENT_TYPES, type Values } from "./content";
 import { LOGO_FONTS, type CenterLogo } from "./centerLogo";
 import type { LogoKind } from "./sideLogo";
+import { msg, type Message } from "@/i18n/message";
 import { BACKDROPS, GRADIENTS, PIECE_PALETTES, THEMES, type Colors } from "@/three/palette";
 
 /** camera position of a shared view: azimuth and elevation in degrees, distance in cm */
@@ -168,9 +169,9 @@ export async function shareLink(withView = false): Promise<string> {
 }
 
 /** open a shared link: restore its settings before the first generation; returns what to tell the viewer */
-export async function applySharedHash(): Promise<string> {
+export async function applySharedHash(): Promise<Message | null> {
   const h = location.hash.slice(1);
-  if (!h.startsWith("s1.") && !h.startsWith("s2.")) return "";
+  if (!h.startsWith("s1.") && !h.startsWith("s2.")) return null;
   // applied once: later edits are the viewer's own draft, so a reload must not bring the link back
   try {
     history.replaceState(null, "", location.pathname + location.search);
@@ -179,8 +180,8 @@ export async function applySharedHash(): Promise<string> {
   }
   try {
     setState(await decodeShare(h));
-    return "已套用分享連結的設定。";
+    return msg("已套用分享連結的設定。");
   } catch {
-    return "分享連結無法讀取，改用預設值。";
+    return msg("分享連結無法讀取，改用預設值。");
   }
 }
