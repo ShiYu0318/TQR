@@ -3,10 +3,10 @@ import { useStudio } from "@/store";
 import { Field, Labelled, Note, Panel, inputClass } from "@/components/Panel";
 import { Term } from "@/components/Info";
 import { FORMATS, download, sizeNote, type Format } from "@/lib/export";
+import { errorText } from "@/lib/export/messages";
 import { t, useT } from "@/i18n";
 
 const VIEWS = ["上方", "前方", "側面"];
-const LIBRARY_ERROR = "無法載入網格函式庫（需要網路）。請重新整理後再試。";
 
 /** Module size, file format (meshes, the silhouette QR of one view, or the view), file name and the download button. */
 export function OutputPanel() {
@@ -21,7 +21,7 @@ export function OutputPanel() {
   const [border, setBorder] = useState(4);
   const [name, setName] = useState("tqr");
   const [draft, setDraft] = useState(String(mm));
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false); // the file is being built, off the main thread
   const [msg, setMsg] = useState<{ text: string; bad?: boolean }>({ text: "" });
 
   useEffect(() => setDraft(String(mm)), [mm, model]);
@@ -37,12 +37,11 @@ export function OutputPanel() {
 
   const run = async () => {
     setBusy(true);
-    setMsg({ text: t("產生網格中…") });
+    setMsg({ text: "" });
     try {
       setMsg({ text: await download({ format, name, view, border }) });
     } catch (e) {
-      const text = String((e as Error).message ?? e);
-      setMsg({ text: /import|fetch|Failed|wasm/i.test(text) ? t(LIBRARY_ERROR) : text, bad: true });
+      setMsg({ text: errorText(e), bad: true });
     } finally {
       setBusy(false);
     }
@@ -81,7 +80,7 @@ export function OutputPanel() {
         inline={false}
         info={
           <>
-            <Term name="STL / OBJ">{t("整個模型合成一個實體，適合單色列印。")}</Term>
+            <Term name="STL / OBJ">{t("整個模型合成一個網格，適合單色列印。")}</Term>
             <Term name="3MF">{t("3MF 含兩個零件，可直接用雙色印表機。")}</Term>
             <Term name={t("PNG（目前畫面）")}>{t("把畫面上看到的樣子存成圖片。")}</Term>
             <Term name={t("QR 剪影（PNG、SVG）")}>{t("檢查可解碼保證時用的模組圖案，方向和畫面上看到的一樣。")}</Term>
@@ -120,10 +119,12 @@ export function OutputPanel() {
         type="button"
         id="dlBtn"
         disabled={busy}
+        aria-busy={busy}
         onClick={() => void run()}
-        className="mt-1 w-full cursor-pointer rounded-lg border border-accent bg-accent px-2.5 py-3 text-[15px] font-bold tracking-[.06em] text-accent-ink disabled:cursor-wait disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="mt-1 flex w-full items-center justify-center gap-2 cursor-pointer rounded-lg border border-accent bg-accent px-2.5 py-3 text-[15px] font-bold tracking-[.06em] text-accent-ink disabled:cursor-wait disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
-        {t("下載")}
+        {busy && <span aria-hidden="true" className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />}
+        {t(busy ? "產生檔案中…" : "下載")}
       </button>
       <p id="dlMsg" aria-live="polite" className={`m-0 min-h-lh text-xs leading-snug ${msg.bad ? "text-bad" : "text-muted"}`}>
         {msg.text}

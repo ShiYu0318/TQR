@@ -1,35 +1,50 @@
-// Export on synthetic shapes: box decomposition, welding, the file writers, the silhouette SVG and a real manifold
-// union, so these run without any generated model.
+// Export building blocks on small shapes, the file writers, the silhouette SVG, and real meshes built with manifold for
+// small shapes and generated sculptures.
 import { describe, expect, it } from "vitest";
-import { boxesFromMask, unionBoxes, weldMesh } from "./mesh";
+import { buildMesh, cubeBoxes, isClosed, sculptureParts, strutBoxes } from "./mesh";
+import { qrMatrix } from "@/lib/qr";
+import TRI, { type Result } from "@tqr/tri-core";
 import { crc32, stlBinary, zipStore } from "./formats";
 import { silhouetteImage, silhouetteSvg } from "./twoD";
 
-// an L-shaped plate with a hole and a separate post, in a 6×6×6 grid
+// an L-shaped plate with a missing corner cube, and a separate post, in a 6×6×6 grid
 const N = 6, idx = (x: number, y: number, z: number) => (x * N + y) * N + z;
-const mask = new Uint8Array(N * N * N);
-for (let x = 0; x < 5; x++) for (let y = 0; y < 5; y++) if (x < 2 || y < 2) mask[idx(x, y, 0)] = mask[idx(x, y, 1)] = 1;
-mask[idx(0, 0, 0)] = 0;
-for (let z = 0; z < 6; z++) mask[idx(5, 5, z)] = 1;
+const cubes = new Uint8Array(N * N * N);
+for (let x = 0; x < 5; x++) for (let y = 0; y < 5; y++) if (x < 2 || y < 2) cubes[idx(x, y, 0)] = cubes[idx(x, y, 1)] = 1;
+cubes[idx(0, 0, 0)] = 0;
+for (let z = 0; z < 6; z++) cubes[idx(5, 5, z)] = 1;
+
+/** how many boxes cover each grid unit of an M×M×M grid */
+function cover(boxes: ArrayLike<number>, M: number) {
+  const out = new Uint8Array(M * M * M);
+  for (let i = 0; i < boxes.length; i += 6)
+    for (let a = boxes[i]; a < boxes[i + 3]; a++) for (let b = boxes[i + 1]; b < boxes[i + 4]; b++) for (let c = boxes[i + 2]; c < boxes[i + 5]; c++) out[(a * M + b) * M + c]++;
+  return out;
+}
 
 describe("mesh building blocks", () => {
-  it("boxes cover exactly the mask", () => {
-    const cover = new Uint8Array(mask.length);
-    for (const [x0, y0, z0, x1, y1, z1] of boxesFromMask(mask, N, N, N))
-      for (let a = x0; a < x1; a++) for (let b = y0; b < y1; b++) for (let c = z0; c < z1; c++) cover[idx(a, b, c)]++;
-    expect(Array.from(cover)).toEqual(Array.from(mask));
+  it("cube boxes cover exactly the cubes, one box per run", () => {
+    const boxes = cubeBoxes({ n: N, V: cubes }, 1);
+    expect(cover(boxes, N)).toEqual(cubes);
+    expect(boxes.slice(-6)).toEqual([5, 5, 0, 6, 6, 6]);
+    expect(cubeBoxes({ n: N, V: cubes }, 5, (c) => c === idx(5, 5, 3))).toEqual([25, 25, 15, 30, 30, 20]);
   });
-  it("merges boxes greedily along x, then y, then z", () => {
-    const solid = new Uint8Array(8).fill(1);
-    expect(boxesFromMask(solid, 2, 2, 2)).toEqual([[0, 0, 0, 2, 2, 2]]);
+  it("a strut is one unit wide and ends on both module corners", () => {
+    expect(strutBoxes({ n: N, E: [[idx(1, 2, 3), idx(1, 3, 3)]] }, 5)).toEqual([5, 10, 15, 6, 16, 16]);
   });
-  it("welds vertices at float32 positions and reports open edges", () => {
-    // two triangles sharing an edge, one vertex repeated at a float32-equal position
-    const vp = [0, 0, 0, 1, 0, 0, 0, 1, 0, 1 + 1e-12, 0, 0, 1, 1, 0, 0, 1, 0];
-    const m = weldMesh(vp, 3, [0, 1, 2, 3, 4, 5]);
-    expect(m.verts.length).toBe(12);
-    expect(Array.from(m.tris)).toEqual([0, 1, 2, 1, 3, 2]);
-    expect(m.closed).toBe(false);
+  it("the box list grows with the cubes, not with the grid", () => {
+    const V = new Uint8Array(100 ** 3);
+    V[0] = V[V.length - 1] = 1;
+    const [body] = sculptureParts({ n: 100, V, E: [] as [number, number][] } as Result, 0.1, 3, new Set(), { model: "#000000", finder: "#000000" });
+    expect(body.boxes.length).toBe(12);
+  });
+  it("closed means two opposite faces on every edge at float32 positions", () => {
+    const P = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], T = [0, 2, 1, 0, 1, 3, 1, 2, 3, 2, 0, 3];
+    expect(isClosed(P, T)).toBe(true);
+    // one corner stored twice, equal once rounded to float32
+    expect(isClosed([...P, 1 + 1e-12, 0, 0], [0, 2, 4, ...T.slice(3)])).toBe(true);
+    expect(isClosed(P, T.slice(3))).toBe(false);
+    expect(isClosed(P, [0, 1, 2, ...T.slice(3)])).toBe(false);
   });
 });
 
@@ -74,15 +89,49 @@ describe("file writers", () => {
   });
 });
 
-describe("manifold union (WebAssembly)", () => {
-  it("two touching boxes fuse into one closed piece", async () => {
-    const m = await unionBoxes([[0, 0, 0, 1, 1, 1], [1, 0, 0, 2, 1, 1]], 3);
+describe("printable meshes (WebAssembly)", () => {
+  it("two boxes sharing a face fuse into one closed piece", async () => {
+    const m = await buildMesh([0, 0, 0, 1, 1, 1, 1, 0, 0, 2, 1, 1], 3);
     expect(m.closed).toBe(true);
     expect(m.pieces).toBe(1);
+    expect(m.tris.length / 3).toBe(12);
+  });
+  it("boxes sharing only an edge or a corner stay apart and closed", async () => {
+    for (const second of [[1, 1, 0, 2, 2, 1], [1, 1, 1, 2, 2, 2]]) {
+      const m = await buildMesh([0, 0, 0, 1, 1, 1, ...second], 3);
+      expect(m.closed).toBe(true);
+      expect(m.pieces).toBe(2);
+    }
+  });
+  it("an enclosed cavity is not a second solid", async () => {
+    const cells = Array.from({ length: 27 }, (_, i) => [(i / 9) | 0, ((i / 3) | 0) % 3, i % 3]).filter((c) => c.join() !== "1,1,1");
+    const m = await buildMesh(cells.flatMap(([x, y, z]) => [x, y, z, x + 1, y + 1, z + 1]), 3);
+    expect(m.closed).toBe(true);
+    expect(m.pieces).toBe(1);
+    expect(m.tris.length / 3).toBe(24);
   });
   it("the test shape comes out closed, in two pieces", async () => {
-    const m = await unionBoxes(boxesFromMask(mask, N, N, N), 2);
+    const m = await buildMesh(cubeBoxes({ n: N, V: cubes }, 1), 2);
     expect(m.closed).toBe(true);
     expect(m.pieces).toBe(2);
+  });
+  it("random voxels in every arrangement of touching corners stay closed", async () => {
+    let seed = 1;
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    for (let k = 0; k < 60; k++) {
+      const V = Uint8Array.from({ length: 216 }, () => +(random() < 0.2 + 0.6 * (k / 60)));
+      const m = await buildMesh(cubeBoxes({ n: 6, V }, 1), 3);
+      expect(m.closed).toBe(true);
+      expect(m.pieces).toBe(TRI.components(V, 6).pieces);
+    }
+  });
+  // the union of thousands of grown boxes left collapsed slivers here, so some edges had four faces
+  it.each([4, 6, 11, 15])("a whole version %i sculpture with struts is one closed solid", async (version) => {
+    const qr = ["a", "b", "c"].map((x) => qrMatrix("https://example.com/" + x, version, "H"));
+    const r = TRI.generate({ qr, version, level: "H", mode: "3qr", method: "strut" });
+    const [body] = sculptureParts(r, 0.2, 3, new Set(), { model: "#000000", finder: "#000000" });
+    const m = await buildMesh(body.boxes, body.scale);
+    expect(m.closed).toBe(true);
+    expect(m.pieces).toBe(1);
   }, 60_000);
 });
