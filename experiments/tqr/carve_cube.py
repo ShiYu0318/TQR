@@ -26,7 +26,7 @@ import numpy as np
 import qrcode
 from pyzbar.pyzbar import decode as zbar_decode
 from PIL import Image
-from tqr.paths import FIGURES
+from tqr.paths import FIGURES, save_path
 
 def make_qr_matrix(data, box_size=1, border=0, error_correction=qrcode.constants.ERROR_CORRECT_H, version=None):
     qr = qrcode.QRCode(
@@ -127,7 +127,7 @@ er_x = error_report("X/side  (link 3)", Tx, Px)
 # ---- try actually decoding the resulting projections ----
 print("\n--- Attempting to decode carved projections with a real QR reader ---")
 for name, proj, orig_link in [("top(Z)", Pz, links[0]), ("front(Y)", Py, links[1]), ("side(X)", Px, links[2])]:
-    render_png(proj, FIGURES / f"carved_{name}.png")
+    render_png(proj, save_path(FIGURES, f"carved_{name}.png"))
     res = try_decode(proj)
     print(f"{name}: decoded={res}  (expected {orig_link})")
 

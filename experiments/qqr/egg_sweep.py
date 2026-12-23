@@ -1,13 +1,15 @@
-import numpy as np, json, sys
+import numpy as np, json
 from tqr.qr3 import qr_matrix
 from tqr.egg2 import *
 from tqr.eggcrate import read
-from tqr.paths import DATA
+from tqr.paths import DATA, save_path, script_args
 links = {"T": "https://s.gd/top5", "N": "https://s.gd/nor1", "S": "https://s.gd/sou2",
          "E": "https://s.gd/eas3", "W": "https://s.gd/wes4"}
 G = np.load(DATA / "egg_G.npy")
 dist = 300 / (4.0 / 12)   # 30 cm, module 4 mm
-views = sys.argv[1].split(",")
+views = script_args()[0].split(",") if len(script_args()) == 1 else []
+if not views or not set(views) <= set(VIEWS):
+    raise SystemExit("usage: python egg_sweep.py VIEWS [--update-data]   (comma-separated views out of T,N,E,S,W, e.g. N,E)")
 out = {}
 for v in views:
     grid = {}
@@ -25,4 +27,4 @@ for v in views:
                 grid[f"{el},{daz}"] = [links[v] in got, sorted(got - {links[v]})]
     out[v] = grid
     print(v, "done", sum(g[0] for g in grid.values()), "/", len(grid), flush=True)
-json.dump(out, open(DATA / f"sweep_{'_'.join(views)}.json", "w"))
+json.dump(out, open(save_path(DATA, f"sweep_{'_'.join(views)}.json"), "w"))

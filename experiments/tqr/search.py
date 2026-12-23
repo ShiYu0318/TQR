@@ -7,7 +7,7 @@ import numpy as np, time, itertools, json
 from scipy import ndimage
 from tqr.qr3 import *
 from tqr.solver import prune_cubes, solve, evaluate
-from tqr.paths import DATA
+from tqr.paths import DATA, save_path
 
 links = ["https://s.gd/aaa1", "https://s.gd/bbb2", "https://s.gd/ccc3"]
 base = [[qr_matrix(l, mask=m) for m in range(8)] for l in links]
@@ -44,4 +44,4 @@ for nc, nv, c in scores[:8]:
     if best is None or info["strut_weight"] < best[0]:
         best = (info["strut_weight"], c)
 print("best combo:", best)
-json.dump({"combo": list(best[1])}, open(DATA / "best_combo.json", "w"))
+json.dump({"combo": list(best[1])}, open(save_path(DATA, "best_combo.json"), "w"))
