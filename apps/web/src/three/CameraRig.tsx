@@ -3,6 +3,7 @@ import { useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import { useCompact } from "@/lib/compact";
 import { useStudio } from "@/store";
 
 interface Props {
@@ -11,6 +12,9 @@ interface Props {
   minPolar: number;
   maxPolar: number;
 }
+
+/** height of the control bar over the bottom of the stage, in px: the model is centred in the space above it */
+const BAR_PX = 116;
 
 const D2R = THREE.MathUtils.degToRad;
 
@@ -28,6 +32,9 @@ export function CameraRig({ size, minPolar, maxPolar }: Props) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const invalidate = useThree((s) => s.invalidate);
   const narrow = useThree((s) => Math.min(1, s.size.width / Math.max(1, s.size.height))); // an upright screen: fit the width
+  const width = useThree((s) => s.size.width), height = useThree((s) => s.size.height);
+  const compact = useCompact(), clean = useStudio((s) => s.clean);
+  const bar = compact || clean ? 0 : BAR_PX;
   const controls = useRef<OrbitControlsImpl>(null);
   const distanceCm = useStudio((s) => s.camera.distanceCm);
   const request = useStudio((s) => s.viewRequest);
@@ -45,6 +52,12 @@ export function CameraRig({ size, minPolar, maxPolar }: Props) {
     controls.current?.update();
     invalidate();
   }, [camera, distanceCm, size, narrow, invalidate]);
+
+  useEffect(() => {
+    if (bar) camera.setViewOffset(width, height, 0, bar / 2, width, height);
+    else camera.clearViewOffset();
+    invalidate();
+  }, [camera, width, height, bar, invalidate]);
 
   useEffect(() => {
     if (request.id === applied.current) return;
