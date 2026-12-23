@@ -29,7 +29,8 @@ flat tile version carries five codes, one from straight above and one from each 
 [TQR Studio](https://blog.4yu.dev/TQR/) is the browser app for designing both: type the links, turn the model in 3D,
 see which link decodes from the current angle and export files for printing. It also checks a design against typical
 printing limits, adds a stand, prints a card that says where to stand, and reads a finished piece with the camera.
-Everything runs in the browser.
+For social media it makes videos, GIFs and picture sets that stop at every code so people can scan the post, and a
+full-screen display mode does the same on a booth's screen. Everything runs in the browser.
 
 Reading angles and distances in this project come from simulation; no printed piece has been measured yet.
 
