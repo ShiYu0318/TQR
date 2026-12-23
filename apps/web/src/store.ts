@@ -7,6 +7,7 @@ import type { SideLogo } from "@/lib/sideLogo";
 import type { CenterLogo } from "@/lib/centerLogo";
 import { defaultLang, setLanguage } from "@/i18n";
 import type { Message } from "@/i18n/message";
+import { tileStart, type TileDesign, type TileState } from "@/lib/tile";
 
 export type { Lang } from "@/i18n";
 import type { Lang } from "@/i18n";
@@ -86,6 +87,8 @@ interface State {
   design: Design;
   /** per view, what was typed into the content types it had before, so switching back brings it back */
   typed: Record<string, Values>[];
+  /** the five-view tile: its settings, the model on screen and its generation */
+  tile: TileState;
   look: Look3D;
   camera: Camera;
   result: Result | null;
@@ -120,6 +123,9 @@ interface State {
   setDesign(patch: Partial<Design>): void;
   setContent(i: number, content: Content): void;
   setContentType(i: number, type: string): void;
+  setTile(patch: Partial<TileState>): void;
+  setTileDesign(patch: Partial<TileDesign>): void;
+  setTileContentType(i: number, type: string): void;
   setLook(patch: Partial<Look3D>): void;
   setCamera(patch: Partial<Camera>): void;
   setModuleMm(model: Model, mm: number): void;
@@ -153,6 +159,7 @@ export const useStudio = create<State>()(
         centerLogo: { kind: "none", text: "QR", font: "sans", style: "outline", size: 9, margin: 1, dx: 0, dy: 0, views: [0, 1, 2], image: null },
       },
       typed: [{}, {}, {}],
+      tile: tileStart(),
       look: { look: "sil", shape: "cube", theme: "custom", backdrop: "graphite", floor: true, colors: DEFAULT_COLORS },
       camera: { distanceCm: 600, spin: null, spinSpeed: 21 },
       result: null,
@@ -192,6 +199,15 @@ export const useStudio = create<State>()(
           content[i] = { type, fields: typed[i][type] ?? {} };
           typed[i] = { ...typed[i], [old.type]: old.fields };
           return { design: { ...s.design, content }, typed };
+        }),
+      setTile: (patch) => set((s) => ({ tile: { ...s.tile, ...patch } })),
+      setTileDesign: (patch) => set((s) => ({ tile: { ...s.tile, design: { ...s.tile.design, ...patch } } })),
+      setTileContentType: (i, type) =>
+        set((s) => {
+          const { design, typed } = s.tile, old = design.content[i];
+          if (old.type === type) return s;
+          const content = design.content.map((c, k) => (k === i ? { type, fields: typed[i][type] ?? {} } : c));
+          return { tile: { ...s.tile, design: { ...design, content }, typed: typed.map((x, k) => (k === i ? { ...x, [old.type]: old.fields } : x)) } };
         }),
       setLook: (patch) => set((s) => ({ look: { ...s.look, ...patch } })),
       setCamera: (patch) => set((s) => ({ camera: { ...s.camera, ...patch } })),

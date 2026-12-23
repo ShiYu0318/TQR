@@ -12,6 +12,7 @@ import { live, subscribeLive } from "@/three/live";
 import { scheduleScan } from "@/lib/scan";
 import { maxDistance } from "@/lib/useMaxDistance";
 import { isCompact } from "@/lib/compact";
+import { useRun } from "@/lib/useRun";
 
 /**
  * The 3D view with its overlays. Owns three behaviours of the stage as a whole:
@@ -23,7 +24,7 @@ export function StageView() {
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<HTMLDivElement>(null);
   const clean = useStudio((s) => s.clean);
-  const busy = useStudio((s) => s.busy);
+  const { busy } = useRun();
   const setClean = useStudio((s) => s.setClean);
   const [fullscreen, setFullscreen] = useState(false);
   const [maxi, setMaxi] = useState(false);
@@ -71,8 +72,8 @@ export function StageView() {
       else scheduleScan(220);
     });
   }, []);
-  const result = useStudio((s) => s.result), model = useStudio((s) => s.model), lookName = useStudio((s) => s.look.look);
-  useEffect(() => scheduleScan(120), [result, model, lookName]);
+  const result = useStudio((s) => s.result), tile = useStudio((s) => s.tile.model), model = useStudio((s) => s.model), lookName = useStudio((s) => s.look.look);
+  useEffect(() => scheduleScan(120), [result, tile, model, lookName]);
 
   // ---- on a phone the Generate button is far below the stage: bring the view back when a solve starts
   useEffect(() => {
