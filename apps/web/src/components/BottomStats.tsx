@@ -1,9 +1,12 @@
 import type { Certificate, ImageCheck } from "@tqr/tri-core";
 import type { ReactNode } from "react";
+import { useMemo } from "react";
 import { useStudio } from "@/store";
 import { t, useT } from "@/i18n";
 import { TILE } from "@/lib/tile";
+import { bodies } from "@/lib/onePiece";
 import { useStale } from "@/lib/useStale";
+import { Term } from "./Info";
 import { Labelled } from "./Panel";
 
 const pct = (x: number) => (100 * x).toFixed(0) + "%";
@@ -49,6 +52,7 @@ export function BottomStats() {
   const spec = useStudio((s) => s.generatedWith);
   const moduleMm = useStudio((s) => s.moduleMm.sil);
   const stale = useStale();
+  const parts = useMemo(() => (r ? bodies(r) : 0), [r]);
   useT();
   if (model === "tile") return <TileFacts />;
   if (!r || !spec)
@@ -63,10 +67,9 @@ export function BottomStats() {
     [(r.struts || 0).toLocaleString(), t("細支架段數")],
     [r.pieces.toLocaleString(), t("只算格體時的碎塊數（最大塊佔 {p}）", { p: pct(r.mainShare) })],
   ];
-  const onePiece = r.pieces === 1 || r.struts > 0;
   let note = "";
   if (spec.method === "bridge" && r.pieces > 1)
-    note = t("剩下的碎塊被定位圖案（或時序、校正圖案）的白色框封住。只用整顆格體、又不破壞這些圖案，數學上不可能連成一件；勾選「允許壓過」可以減少碎塊，或改用「橋接＋最少支架」。");
+    note = t("剩下的碎塊被定位圖案（或時序、校正圖案）的白色框封住。只用整顆格體、又不破壞這些圖案，數學上不可能連成一件；勾選「允許壓過」可以減少碎塊，或改用「格體橋接＋細支架」。");
   if (spec.method === "free") note = t("格體彼此不接觸，這種版本要嵌在透明材料裡（例如雙材質光固化、或雷射內雕水晶）。");
   if (spec.relaxed && spec.method.startsWith("bridge")) note += (note ? " " : "") + t("放寬模式會壓到時序／分隔／校正圖案，不在數學保證範圍內，請以旋轉解碼結果為準。");
   if (spec.mode === "2qr_logo" && ["strut", "free", "dust"].includes(spec.method) && !qr.every((e) => e.ok))
@@ -76,19 +79,30 @@ export function BottomStats() {
     <section className={`area-bottom ${twoCards} transition-opacity ${stale ? "opacity-45" : ""}`} aria-label={t("數字資訊與檢查結果")}>
       <Stats cells={cells} />
       <div className="flex min-h-0 flex-col gap-1.5 overflow-y-auto rounded-lg border border-rule bg-panel px-3 py-2.5" id="verdictCard">
-        <Labelled topic="檢查結果" info={note ? <p>{note}</p> : undefined}>
+        <Labelled
+          topic="檢查結果"
+          info={
+            <>
+              <Term name={t("理想投影可解碼")}>
+                {t("只看格體在正交投影下的剪影：功能圖案完全正確，每個區塊的錯誤也沒有超出糾錯上限。細支架的影子、相機的距離與透視、光線和列印品質都不在這項檢查裡，列印前請再實際掃描確認。")}
+              </Term>
+              <Term name={t("一體成形")}>{t("依格體的面接觸和細支架的連接實際數出來，不含列印強度。")}</Term>
+              {note && <Term name={t("這個模型")}>{note}</Term>}
+            </>
+          }
+        >
           <div className="font-mono text-[11.5px] tracking-widest text-muted uppercase">{t("檢查結果")}</div>
         </Labelled>
         <div className="flex flex-col gap-1 text-[13px]">
           <Row name={t("一體成形")}>
-            {onePiece ? <Pill tone="ok">{t("可以印成一件")}</Pill> : spec.method === "free" ? <Pill tone="warn">{t("不相連，需要透明材料包覆")}</Pill> : <Pill tone="warn">{t("{k} 塊分開", { k: r.pieces })}</Pill>}
+            {parts === 1 ? <Pill tone="ok">{t("可以印成一件")}</Pill> : spec.method === "free" ? <Pill tone="warn">{t("不相連，需要透明材料包覆")}</Pill> : <Pill tone="warn">{t("{k} 塊分開", { k: parts })}</Pill>}
           </Row>
           {r.evals.map((e, i) => {
             if (r.kinds[i] === "qr") {
               const c = e as Certificate;
               return (
                 <Row key={i} name={`${names[i]} QR`}>
-                  {c.ok ? <Pill tone="ok">{t("數學保證可解碼")}</Pill> : c.funcErrors ? <Pill tone="warn">{t("定位等功能圖案有 {k} 格不對，未認證", { k: c.funcErrors })}</Pill> : <Pill tone="bad">{t("超出糾錯能力")}</Pill>}
+                  {c.ok ? <Pill tone="ok">{t("理想投影可解碼")}</Pill> : c.funcErrors ? <Pill tone="warn">{t("定位等功能圖案有 {k} 格不對，未認證", { k: c.funcErrors })}</Pill> : <Pill tone="bad">{t("超出糾錯能力")}</Pill>}
                   <span className="text-xs text-muted">{t("糾錯使用 {u}", { u: c.blockErrors.map((b, j) => `${b}/${c.cap[j]}`).join(t("、")) })}</span>
                   {c.logoBlocks?.some((x) => x) && <span className="text-xs text-muted">{t("Logo 用掉 {u}", { u: c.logoBlocks.join(t("、")) })}</span>}
                   <Bars e={c} />
